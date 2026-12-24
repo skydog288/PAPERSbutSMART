@@ -173,7 +173,7 @@ Jeder Vertrag und jeder Termin ist entweder **gemeinsam** (beide sehen ihn) oder
 - „Nur für mich“ sieht **ausschließlich**, wer den Eintrag angelegt hat. Das gilt auch für Administratoren und überall: Listen, Übersicht, Kosten, Suche, Kalender-Abo, Mails, CSV-Export.
 - Im **Protokoll** steht bei privaten Einträgen anderer nur, dass etwas geändert wurde – ohne Namen und Werte.
 - Wer einen bestehenden Eintrag auf „nur für mich“ **umstellt**, wird sein Besitzer, auch wenn ihn jemand anderes angelegt hat.
-- Unter **Benutzer & Rechte** zeigt das Portal, wie viele private Einträge jeder Benutzer hat (nur die Anzahl). Private Einträge **ohne Besitzer** (z. B. von einem gelöschten Benutzer) sieht niemand. Sie lassen sich dort mit einem Klick wieder auf „gemeinsam“ stellen.
+- Unter **Benutzer & Rechte** zeigt das Portal, wie viele private Einträge jeder Benutzer hat (nur die Anzahl). Private Einträge **ohne Besitzer** (z. B. von einem gelöschten Benutzer) sieht niemand. Sie lassen sich dort mit einem Klick wieder auf „gemeinsam“ stellen. Ein neu angelegter Benutzer übernimmt nie Einträge oder den Kalender-Link eines gelöschten.
 - Ausnahme: Das **Komplett-Backup** (nur Admin) enthält die ganze Datenbank, also auch private Einträge.
 
 ### Übersicht
@@ -235,6 +235,8 @@ PAPERLESS_TOKEN=…                                  # Paperless → Profil → 
 ```
 Auf jeder Vertrags- und Terminseite gibt es dann **„In Paperless suchen“**. Vorbelegt ist die Vertragsnummer. *Verknüpfen* hängt das Dokument an, mit Vorschaubild und PDF-Anzeige. Das Dokument bleibt in Paperless. Ohne Token lassen sich Dokumente auch per ID verknüpfen.
 
+**Private Dokumente:** Wer Einträge bearbeiten darf, findet über die Suche alle Dokumente, die der Paperless-Benutzer des Tokens sieht. Dokumente, die nur an Einträgen hängen, die er nicht sehen darf (z. B. „nur für mich“), blendet das Portal aus. Noch nicht verknüpfte Dokumente kann es nicht als privat erkennen. Also gleich mit einem privaten Eintrag verknüpfen oder in Paperless für den Benutzer des Tokens sperren.
+
 ## Installation
 
 Du brauchst einen Rechner oder Server mit **Docker** und **Docker Compose** (z. B. Linux-Server, NAS, Raspberry Pi).
@@ -273,7 +275,7 @@ Danach `http://<server>:8080` öffnen:
 
 ### Update
 Selbst gebaut: `git pull && docker compose up -d --build` · fertiges Image: `docker compose pull && docker compose up -d`.
-Neue Felder werden beim Start automatisch in der Datenbank ergänzt. Eigene Einstellungen stehen in `.env` und bleiben beim Update unberührt.
+Neue Felder werden beim Start automatisch in der Datenbank ergänzt, vorher sichert das Portal den alten Stand. Eigene Einstellungen stehen in `.env` und bleiben beim Update unberührt.
 
 > **Update von 1.11.0 oder älter:** Früher standen die Einstellungen direkt in `docker-compose.yml`. Wer dort etwas geändert hat (z. B. `BEHIND_PROXY`, Paperless), überträgt diese Werte einmal in die neue Datei `.env` und setzt `docker-compose.yml` zurück: `git checkout docker-compose.yml`, dann `git pull`.
 
@@ -316,6 +318,8 @@ Statt Schritt 3 geht auch: das Portal mit dem leeren neuen Datenspeicher starten
 
 ### Backup & Wiederherstellen
 **Automatisch:** Jeden Tag (Standard 03:00 Uhr) legt das Portal ein Komplett-Backup an und prüft es. War der Server zu der Zeit aus, holt es das nach. Es bleiben die letzten 14 Backups und der erste Stand jedes Monats (6 Monate lang). Uhrzeit und Anzahl stehen unter *💾 Backup*. Klappt es nicht, erscheint beim Administrator ein Hinweis auf der Startseite, und das Portal versucht es jede Stunde neu.
+
+**Vor jedem Update:** Startet eine neue Version, hebt das Portal zuerst den Stand von vorher auf. Er erscheint kurz danach unter *💾 Backup* mit dem Zusatz „vor dem Update“, auch wenn das tägliche Backup ausgeschaltet ist.
 
 > **Wichtig – Backups auf ein anderes Laufwerk legen.** Ohne Angabe landen sie in einem eigenen Docker-Volume auf derselben Festplatte. Das hilft bei Fehlern, aber nicht bei einem Festplattendefekt. Besser: einen Ordner auf einem anderen Laufwerk anlegen und in `.env` eintragen:
 > ```bash

@@ -30,7 +30,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.13.0"
+APP_VERSION = "1.13.1"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -558,8 +558,25 @@ def init_db():
             print("=" * 64, flush=True)
         db.execute("INSERT INTO users (username, password, role, created) VALUES (?,?,?,?)",
                    (user, generate_password_hash(pw), "admin", dt.datetime.now().isoformat(timespec="seconds")))
+    # v1.13.1: höchste je vergebene Benutzer-Nummer. Für die Zeit davor zählen auch Nummern, die nur noch an Einträgen
+    # hängen, und jede protokollierte Löschung.
+    if not db.execute("SELECT 1 FROM portal_settings WHERE key='benutzer_nr'").fetchone():
+        nr = max(db.execute(f"SELECT COALESCE(MAX({sp}), 0) FROM {tab}").fetchone()[0]
+                 for tab, sp in [("users", "id"), ("papierkorb", "owner_id")] + [(e, "owner_id") for e in ALL_ENTITIES])
+        nr += db.execute("SELECT COUNT(*) FROM audit WHERE action='Benutzer gelöscht'").fetchone()[0]
+        db.execute("INSERT INTO portal_settings (key, value) VALUES ('benutzer_nr', ?)", (str(nr),))
+    db.execute("INSERT INTO portal_settings (key, value) VALUES ('app_version', ?) "
+               "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (APP_VERSION,))
     db.commit()
     db.close()
+
+
+def neue_benutzer_nr(db):
+    """Nummer für einen neuen Benutzer. Nummern gelöschter Benutzer werden nie wieder vergeben – sonst würde der neue
+    deren private Einträge und den Kalender-Link erben."""
+    db.execute("UPDATE portal_settings SET value=MAX(CAST(value AS INTEGER), (SELECT COALESCE(MAX(id), 0) FROM users)) "
+               "+ 1 WHERE key='benutzer_nr'")
+    return int(db.execute("SELECT value FROM portal_settings WHERE key='benutzer_nr'").fetchone()[0])
 
 
 def audit(action, entity=None, entity_id=None, detail=""):
@@ -1934,6 +1951,7 @@ def entity_detail(entity, rid):
         if pl_q is not None and row_level(entity, row) >= 2 and PAPERLESS_URL and PAPERLESS_TOKEN:
             try:
                 linked = {b["paperless_id"] for b in belege}
+                linked |= gesperrte_dokumente()
                 pl_results = [d for d in paperless_search(pl_q, pl_sort) if d["id"] not in linked]
             except PaperlessError as e:
                 pl_error = str(e)
@@ -2632,6 +2650,29 @@ def default_paperless_query(entity, row):
     return ""
 
 
+def gesperrte_dokumente():
+    """Paperless-Nummern, die nur an Einträgen hängen, die der Benutzer nicht sehen darf (privat oder ohne Recht für
+    das Modul) – auch wenn diese im Papierkorb liegen. Ausgeschaltete Module ändern daran nichts."""
+    db = get_db()
+    rechte = user_rights()["mods"]
+    frei, gesperrt = set(), set()
+
+    def merken(entity, zeile, doc_id):
+        if entity in ALL_ENTITIES and zeile:
+            darf = rechte.get(ALL_ENTITIES[entity]["module"], 0) >= 1 and not fremd_privat(zeile)
+            (frei if darf else gesperrt).add(doc_id)
+    for b in db.execute("SELECT entity, entity_id, paperless_id FROM belege").fetchall():
+        if b["entity"] in ALL_ENTITIES:
+            r = db.execute(f"SELECT * FROM {b['entity']} WHERE id=?", (b["entity_id"],)).fetchone()
+            merken(b["entity"], dict(r) if r else None, b["paperless_id"])
+    for p in db.execute("SELECT entity, daten FROM papierkorb").fetchall():
+        d = json.loads(p["daten"])
+        zeilen = {(p["entity"], d["zeile"]["id"]): d["zeile"], **{(t, z["id"]): z for t, _s, z in d["kinder"]}}
+        for b in d["belege"]:
+            merken(b["entity"], zeilen.get((b["entity"], b["entity_id"])), b["paperless_id"])
+    return gesperrt - frei
+
+
 def _check_linked(doc_id):
     """Nur verknüpfte Dokumente, und nur wenn der Benutzer einen der verknüpften Datensätze sehen darf."""
     db = get_db()
@@ -2659,6 +2700,9 @@ def beleg_add(entity, rid):
     doc_id = to_int(request.form.get("paperless_id", "").strip().lstrip("#"), None)
     if not doc_id:
         flash("Bitte eine gültige Paperless-Dokument-ID angeben.", "error")
+        return redirect(url_for("entity_detail", entity=entity, rid=rid))
+    if doc_id in gesperrte_dokumente():
+        flash("Dieses Dokument gibt es nicht oder es ist für dich nicht freigegeben.", "error")
         return redirect(url_for("entity_detail", entity=entity, rid=rid))
     meta = dict(titel=request.form.get("titel") or f"Paperless-Dokument {doc_id}", datum="", korrespondent="")
     if PAPERLESS_URL and PAPERLESS_TOKEN:
@@ -2908,16 +2952,18 @@ def _db_snapshot(path):
     src.close()
 
 
-def _komplett_zip(ziel):
-    """Schreibt ein Komplett-Backup (Datenbank, Schlüssel, Fotos, Branding) als ZIP-Datei nach `ziel`."""
+def _komplett_zip(ziel, db_kopie=None):
+    """Schreibt ein Komplett-Backup (Datenbank, Schlüssel, Fotos, Branding) als ZIP-Datei nach `ziel`.
+    db_kopie: diese Kopie der Datenbank statt des jetzigen Stands."""
     import zipfile
     import tempfile
     fd, dbtmp = tempfile.mkstemp(dir=DATA_DIR, prefix=".backup_db_", suffix=".tmp")  # nie auf ein Netzlaufwerk
     os.close(fd)
     try:
-        _db_snapshot(dbtmp)
+        if not db_kopie:
+            _db_snapshot(dbtmp)
         with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(dbtmp, "haushalt.db")
+            z.write(db_kopie or dbtmp, "haushalt.db")
             z.writestr("encryption.key", ENC_KEY.decode() if isinstance(ENC_KEY, bytes) else ENC_KEY)
             z.writestr("ics.token", ICS_TOKEN)
             for ordner in BACKUP_ORDNER:
@@ -3049,6 +3095,7 @@ def backup_einspielen(zip_pfad):
         src = sqlite3.connect(db_pfad)
         dst = sqlite3.connect(DB_PATH, timeout=30)
         try:
+            benutzer_nr = dst.execute("SELECT value FROM portal_settings WHERE key='benutzer_nr'").fetchone()[0]
             src.backup(dst)
         finally:
             dst.close()
@@ -3069,6 +3116,11 @@ def backup_einspielen(zip_pfad):
             ICS_TOKEN = token
         # 5. Ältere Backups auf den aktuellen Stand bringen, zwischengespeicherte Einstellungen neu laden
         init_db()
+        with sqlite3.connect(DB_PATH, timeout=15) as db:  # seit dem Backup vergebene Benutzer-Nummern bleiben verbraucht
+            db.execute("UPDATE portal_settings SET value=MAX(CAST(value AS INTEGER), ?) WHERE key='benutzer_nr'",
+                       (int(benutzer_nr),))
+        db.close()
+        wartung.update_kopie_verwerfen()  # passt nicht mehr zum Schlüssel; der Stand von eben ist oben gesichert
         _MODULE_STAND["stand"] = None
         _PL_STAND["stand"] = None
         return sicherung
@@ -3270,8 +3322,9 @@ def users():
         else:
             role, rechte = _rechte_aus_formular()
             pid = to_int(request.form.get("person_id"), None)
-            db.execute("INSERT INTO users (username, password, role, rechte, person_id, created) VALUES (?,?,?,?,?,?)",
-                       (u, generate_password_hash(p), role, rechte, pid,
+            db.execute("INSERT INTO users (id, username, password, role, rechte, person_id, created) "
+                       "VALUES (?,?,?,?,?,?,?)",
+                       (neue_benutzer_nr(db), u, generate_password_hash(p), role, rechte, pid,
                         dt.datetime.now().isoformat(timespec="seconds")))
             db.commit()
             row = db.execute("SELECT * FROM users WHERE username=?", (u,)).fetchone()
@@ -3540,6 +3593,7 @@ def badreq(e):
 
 
 
+wartung.vor_update(sys.modules[__name__])  # vor jeder Änderung an der Datenbank
 mail_modul.register(sys.modules[__name__])
 vertrag_extras.register(sys.modules[__name__])
 wartung.register(sys.modules[__name__])
