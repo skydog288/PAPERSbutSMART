@@ -1629,6 +1629,26 @@ check(_r.headers["Content-Disposition"] == 'inline; filename="a.x"' and _r.heade
 check(b"<script>" not in pl_datei("text/html", "vorschau").data, "… Vorschau nur als Bild")
 portal.paperless_request, portal._check_linked = _orig
 
+print("Neu in 1.14.2: Adresse des Reverse-Proxys")
+from flask import Flask as _Flask, request as _request  # noqa: E402
+from werkzeug.middleware.proxy_fix import ProxyFix as _ProxyFix  # noqa: E402
+
+_a = _Flask("probe")
+_a.add_url_rule("/", "x", lambda: f"{_request.remote_addr} {_request.scheme}")
+_a.wsgi_app = portal.NurVomProxy(_a.wsgi_app, _ProxyFix(_a.wsgi_app, x_for=1, x_proto=1, x_host=1),
+                                 portal.proxy_netze("127.0.0.1, 2001:db8:1::/64, quatsch"))
+
+
+def _von(ip):
+    return _a.test_client().get("/", headers={"X-Forwarded-For": "2001:db8:5::99", "X-Forwarded-Proto": "https"},
+                                environ_base={"REMOTE_ADDR": ip}).get_data(as_text=True)
+
+
+check(_von("127.0.0.1") == "2001:db8:5::99 https" and _von("2001:db8:1::5") == "2001:db8:5::99 https"
+      and _von("::ffff:127.0.0.1") == "2001:db8:5::99 https", "Vom Proxy: echte Adresse und HTTPS übernommen")
+check(_von("2001:db8:2::8") == "2001:db8:2::8 http" and _von("2001:db8:9::9") == "2001:db8:9::9 http",
+      "Direkter Aufruf: erfundene Adresse wird ignoriert")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} Prüfung(en) fehlgeschlagen:\n - " + "\n - ".join(FEHLER))

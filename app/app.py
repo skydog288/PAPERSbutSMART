@@ -9,6 +9,7 @@ import datetime as dt
 import hashlib
 import hmac
 import io
+import ipaddress
 import json
 import re
 import os
@@ -30,7 +31,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.14.1"
+APP_VERSION = "1.14.2"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -613,7 +614,7 @@ def csv_text(v):
 
 
 def client_ip():
-    """IP des Aufrufers. Hinter dem Reverse-Proxy (BEHIND_PROXY=1) setzt ProxyFix die echte Adresse.
+    """IP des Aufrufers. Hinter dem Reverse-Proxy (TRUSTED_PROXY oder BEHIND_PROXY=1) setzt ProxyFix die echte Adresse.
     Den Kopf X-Forwarded-For selbst auszuwerten wäre unsicher: den kann jeder Aufrufer frei erfinden."""
     return request.remote_addr or "-"
 
@@ -824,9 +825,41 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=int(os.environ.get("SESSION_HOURS", "8"))),
     MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "80")) * 1024 * 1024,
 )
-if os.environ.get("BEHIND_PROXY", "0") == "1":
+
+
+def proxy_netze(text):
+    """TRUSTED_PROXY: eine oder mehrere Adressen bzw. Netze, mit Komma getrennt. Unlesbares wird gemeldet und gilt nicht."""
+    out = []
+    for teil in (text or "").split(","):
+        if teil.strip():
+            try:
+                out.append(ipaddress.ip_network(teil.strip(), strict=False))
+            except ValueError:
+                print(f"[Proxy] TRUSTED_PROXY: „{teil.strip()}“ ist keine gültige Adresse und wird ignoriert.", flush=True)
+    return out
+
+
+class NurVomProxy:
+    """Angaben zu Besucher-Adresse und HTTPS nur vom eingetragenen Reverse-Proxy übernehmen. Wer das Portal direkt
+    aufruft, könnte sie sonst frei erfinden und so die Sperre nach Fehlversuchen umgehen."""
+    def __init__(self, direkt, ueber_proxy, netze):
+        self.direkt, self.ueber_proxy, self.netze = direkt, ueber_proxy, netze
+
+    def __call__(self, environ, start_response):
+        try:
+            ip = ipaddress.ip_address(environ.get("REMOTE_ADDR") or "")
+        except ValueError:
+            ip = None
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        vom_proxy = ip is not None and any(ip in n for n in self.netze)
+        return (self.ueber_proxy if vom_proxy else self.direkt)(environ, start_response)
+
+
+TRUSTED_PROXY = os.environ.get("TRUSTED_PROXY", "").strip()
+if TRUSTED_PROXY or os.environ.get("BEHIND_PROXY", "0") == "1":
     from werkzeug.middleware.proxy_fix import ProxyFix
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    _ueber_proxy = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    app.wsgi_app = NurVomProxy(app.wsgi_app, _ueber_proxy, proxy_netze(TRUSTED_PROXY)) if TRUSTED_PROXY else _ueber_proxy
 
 app.jinja_env.filters["date"] = fmt_date
 app.jinja_env.filters["symbol"] = symbole.symbol

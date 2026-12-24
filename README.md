@@ -342,7 +342,7 @@ Statt Schritt 3 geht auch: das Portal mit dem leeren neuen Datenspeicher starten
 Im Portal stehen Vertragsdaten und Kosten. Empfehlung:
 - **Nicht offen ins Internet stellen.** Am besten nur im Heimnetz bzw. über ein VPN nutzen oder hinter einer zentralen Anmeldung (SSO) mit 2FA.
 - `REQUIRE_2FA=1` (ist voreingestellt).
-- Hinter dem Reverse-Proxy in `.env`: `BEHIND_PROXY=1` und `COOKIE_SECURE=1`.
+- Hinter dem Reverse-Proxy in `.env`: `TRUSTED_PROXY=<ip-des-proxys>`. Nur er darf dann die echte Adresse des Besuchers weitergeben. `COOKIE_SECURE=1` dazu, sobald das Portal nur noch über HTTPS aufgerufen wird. Das ältere `BEHIND_PROXY=1` geht weiter, vertraut aber jedem Absender.
 - **Backup:** Das Volume `papersbutsmart_data` (bzw. den Namen aus `DATA_VOLUME`) mit eurer Backup-Lösung sichern, zusätzlich ab und zu *💾 Backup → Komplett-Backup*. Die ZIP-Datei enthält den Schlüssel, also sicher aufbewahren.
 
 ### Branding

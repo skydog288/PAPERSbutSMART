@@ -39,7 +39,10 @@ services:
       # Vorwarnzeit in Tagen für Übersicht und Fristenkalender
       WARN_DAYS: ${WARN_DAYS:-60}
 
-      # Hinter einem Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik): beide "1"
+      # Hinter einem Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik): TRUSTED_PROXY = Adresse des Proxys.
+      # COOKIE_SECURE erst auf "1", wenn das Portal nur noch über HTTPS aufgerufen wird.
+      # BEHIND_PROXY=1 ist die ältere Einstellung und vertraut jedem Absender.
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-}
       BEHIND_PROXY: ${BEHIND_PROXY:-0}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
 
