@@ -6,7 +6,7 @@
 {% if results %}
   <ul class="plain results">
   {% for e, id, name in results %}
-    <li><span class="badge">{{ ENTITIES[e].icon }} {{ ENTITIES[e].singular }}</span> <a href="{{ url_for('entity_detail', entity=e, rid=id) }}">{{ name }}</a></li>
+    <li><span class="badge">{{ ENTITIES[e].icon | symbol }} {{ ENTITIES[e].singular }}</span> <a href="{{ url_for('entity_detail', entity=e, rid=id) }}">{{ name }}</a></li>
   {% endfor %}
   </ul>
 {% elif q %}<p class="muted-text">Nichts gefunden.</p>

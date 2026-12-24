@@ -2,7 +2,7 @@
 {% block title %}Versicherungen{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>🛡 Versicherungen <small class="count">{{ vers|length }}</small></h1>
+  <h1>{{ '🛡' | symbol }} Versicherungen <small class="count">{{ vers|length }}</small></h1>
   <div class="actions">
     {% if perm('schaeden', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='schaeden') }}">+ Schadenfall</a>{% endif %}
     {% if perm('vertraege', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='vertraege', kategorie='Versicherung') }}">+ Versicherung</a>{% endif %}
@@ -18,7 +18,7 @@
 </div>
 
 <section class="card">
-  <h2>🔍 Lückencheck</h2>
+  <h2>{{ '🔍' | symbol }} Lückencheck</h2>
   <table class="table check">
     <tbody>{% for c in check %}
       <tr class="{{ 'warn' if c.status in ('fehlt', 'doppelt') }}">
@@ -39,7 +39,7 @@
     <tbody>{% for v in vers %}
       <tr data-href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}" class="{{ 'warn' if v._calc.tage is not none and v.status == 'aktiv' and 0 <= v._calc.tage <= warn_days }}">
         <td>{{ v.sparte or '–' }}</td>
-        <td><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{% if v.sichtbarkeit == PRIVAT %} 🔒{% endif %}</td>
+        <td><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{% if v.sichtbarkeit == PRIVAT %} {{ '🔒' | symbol }}{% endif %}</td>
         <td>{{ v.versicherte or '' }}</td>
         <td>{{ names.personen.get(v.person_id, '') }}</td>
         <td class="num nowrap">{{ (v._monat * 12) | money }}</td>
@@ -55,7 +55,7 @@
 
 {% if offen %}
 <section class="card">
-  <h2>💥 Offene Schadenfälle</h2>
+  <h2>{{ '💥' | symbol }} Offene Schadenfälle</h2>
   <ul class="plain">{% for sch in offen %}
     <li><a href="{{ url_for('entity_detail', entity='schaeden', rid=sch.id) }}">{{ sch.titel }}</a> – {{ sch.datum | date }} · {{ names.vertraege.get(sch.vertrag_id, '') }} · <span class="badge">{{ sch.status }}</span>
       {% if sch.wiedervorlage %}<small class="muted-text">nachfragen am {{ sch.wiedervorlage | date }}</small>{% endif %}</li>

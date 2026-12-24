@@ -2,7 +2,7 @@
 {% block title %}Altersvorsorge{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>🌅 Altersvorsorge <small class="count">{{ s.anzahl }}</small></h1>
+  <h1>{{ '🌅' | symbol }} Altersvorsorge <small class="count">{{ s.anzahl }}</small></h1>
   <div class="actions">
     {% if perm('vorsorge', 2) %}
     <a class="btn" href="{{ url_for('entity_edit', entity='vorsorge', art=GESETZLICH, anbieter='Deutsche Rentenversicherung', next=request.path) }}">+ Gesetzliche Rente</a>
@@ -59,14 +59,14 @@
       <li class="{{ 'muted-text' if r.status == 'beendet / ausgezahlt' }}"><a href="{{ url_for('entity_detail', entity='vorsorge', rid=r.id) }}">{{ r.bezeichnung }}</a> <small class="muted-text">– {{ r.art }}{% if r._rente %} · {{ r._rente | money }} / Monat{{ ' brutto' if r._ist_rente else ' aus Kapital' }}{% endif %}</small>{% if r._stand_alt %} <span class="badge warn">Stand veraltet</span>{% endif %}</li>
     {% endfor %}</ul>
     {% endif %}
-    {% for h in x.hinweise %}<p class="help">💡 {{ h }}</p>{% endfor %}
+    {% for h in x.hinweise %}<p class="help">{{ '💡' | symbol }} {{ h }}</p>{% endfor %}
   </div>
 {% endfor %}
 </div>
 
 {% if fristen %}
 <section class="card">
-  <h2>⏰ In den nächsten 12 Monaten</h2>
+  <h2>{{ '⏰' | symbol }} In den nächsten 12 Monaten</h2>
   <ul class="plain">{% for f in fristen %}
     <li>{{ f.datum | date }} – <a href="{{ url_for('entity_detail', entity=f.link_entity, rid=f.link_id) }}">{{ f.titel }}</a>{% if f.hinweis %} <small class="muted-text">{{ f.hinweis }}</small>{% endif %}</li>
   {% endfor %}</ul>

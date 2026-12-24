@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_fristen.html" import fristen_liste with context %}
 {% block title %}Übersicht{% endblock %}
 {% block content %}
 <div class="pagehead dash-kopf"><h1>Übersicht <small class="muted-text daytitle">{{ today_name }}</small></h1>
@@ -9,16 +10,16 @@
   </div>
 </div>
 
-{% for text, ziel in stoerungen %}<div class="flash error">⚠ {{ text }} <a href="{{ url_for(ziel) }}">Ansehen</a></div>{% endfor %}
+{% for text, ziel in stoerungen %}<div class="flash error">{{ '⚠' | symbol }} {{ text }} <a href="{{ url_for(ziel) }}">Ansehen</a></div>{% endfor %}
 
 {% if ek %}
 <section class="card bilanz">
-  <div class="pagehead slim"><h2>⚖️ {% if ansicht == 'haushalt' %}Einnahmen und Ausgaben des Haushalts{% else %}Deine Einnahmen und Ausgaben{% endif %} pro Monat</h2>
+  <div class="pagehead slim"><h2>{{ '⚖' | symbol }} {% if ansicht == 'haushalt' %}Einnahmen und Ausgaben des Haushalts{% else %}Deine Einnahmen und Ausgaben{% endif %} pro Monat</h2>
     <div class="actions">
       {% if not ohne_person %}
       <nav class="umschalter" aria-label="Ansicht">
-        <a class="btn small {{ 'primary' if ansicht == 'meine' else 'ghost' }}" href="{{ url_for('dashboard', ansicht='meine') }}">👤 Meine Zahlen</a>
-        <a class="btn small {{ 'primary' if ansicht == 'haushalt' else 'ghost' }}" href="{{ url_for('dashboard', ansicht='haushalt') }}">🏠 Haushalt</a>
+        <a class="btn small {{ 'primary' if ansicht == 'meine' else 'ghost' }}" href="{{ url_for('dashboard', ansicht='meine') }}">{{ '👤' | symbol }} Meine Zahlen</a>
+        <a class="btn small {{ 'primary' if ansicht == 'haushalt' else 'ghost' }}" href="{{ url_for('dashboard', ansicht='haushalt') }}">{{ '🏠' | symbol }} Haushalt</a>
       </nav>
       {% endif %}
       <a class="btn small" href="{{ url_for('entity_list', entity='einkommen') }}">Einkommen</a>
@@ -34,7 +35,7 @@
       <small>{{ (ek.rest * 12) | money ~ ' im Jahr' }}</small></div>
   </div>
   {% if hb and hb.schnitt %}
-  <p class="help">🛒 Dazu kommen variable Ausgaben von Ø {{ hb.schnitt | money }} im Monat (letzte {{ hb.monate }} volle Monate){% if hb.rest is defined %} – <strong>bleibt wirklich übrig: {{ hb.rest | money }}</strong>{% endif %}. Diesen Monat bisher {{ hb.aktuell | money or '0,00 €' }}{% if hb.offen %}, {{ hb.offen }} Umsätze noch nicht sortiert{% endif %} · <a href="{{ url_for('haushaltsbuch_uebersicht') }}">Haushaltsbuch</a></p>
+  <p class="help">{{ '🛒' | symbol }} Dazu kommen variable Ausgaben von Ø {{ hb.schnitt | money }} im Monat (letzte {{ hb.monate }} volle Monate){% if hb.rest is defined %} – <strong>bleibt wirklich übrig: {{ hb.rest | money }}</strong>{% endif %}. Diesen Monat bisher {{ hb.aktuell | money or '0,00 €' }}{% if hb.offen %}, {{ hb.offen }} Umsätze noch nicht sortiert{% endif %} · <a href="{{ url_for('haushaltsbuch_uebersicht') }}">Haushaltsbuch</a></p>
   {% endif %}
   {% if ek.quote is not none %}
   <div class="bilanz-balken">
@@ -52,11 +53,11 @@
     </tbody>
   </table>
   {% endif %}
-  {% if im and im.doppelt %}<p class="help">⚠ Evtl. doppelt gezählt: {% for v in im.doppelt %}<a href="{{ url_for('entity_detail', entity=v.entity, rid=v.id) }}">{{ v.name }}</a>{{ ', ' if not loop.last }}{% endfor %} – Miete bzw. Mieteinnahmen kommen jetzt aus dem Modul Immobilien.</p>{% endif %}
-  <details class="erklaerung"><summary>ℹ️ Was ist enthalten und wie wird gerechnet?</summary>
+  {% if im and im.doppelt %}<p class="help">{{ '⚠' | symbol }} Evtl. doppelt gezählt: {% for v in im.doppelt %}<a href="{{ url_for('entity_detail', entity=v.entity, rid=v.id) }}">{{ v.name }}</a>{{ ', ' if not loop.last }}{% endfor %} – Miete bzw. Mieteinnahmen kommen jetzt aus dem Modul Immobilien.</p>{% endif %}
+  <details class="erklaerung"><summary>{{ 'ℹ' | symbol }} Was ist enthalten und wie wird gerechnet?</summary>
   {% if ek.privat %}<p class="help">Davon {{ ek.privat | money }} Einnahmen nur für dich sichtbar.</p>{% endif %}
   {% if im and im.aktiv %}
-  <p class="help">🏡 Immobilien darin enthalten:
+  <p class="help">{{ '🏡' | symbol }} Immobilien darin enthalten:
     {% if im.ein %}Mieteinnahmen + {{ im.ein | money }}{% endif %}
     {% if im.miete %} · eigene Miete − {{ im.miete | money }}{% endif %}
     {% if im.raten %} · Darlehen − {{ im.raten | money }}{% endif %}
@@ -64,15 +65,15 @@
     · <a href="{{ url_for('immobilien_uebersicht') }}">Details</a></p>
   {% endif %}
   {% if kz and kz.aktiv %}
-  <p class="help">🚗 Fahrzeuge darin enthalten:
+  <p class="help">{{ '🚗' | symbol }} Fahrzeuge darin enthalten:
     {% if kz.steuer %}Kfz-Steuer − {{ kz.steuer | money }}{% endif %}
     {% if kz.laufend %}{{ ' · ' if kz.steuer }}Werkstatt &amp; Tanken − {{ kz.laufend | money }} (Ø){% endif %}
     {% if kz.vertraege %} · Versicherung, Leasing usw. − {{ kz.vertraege | money }} (bei den Verträgen){% endif %}
     · <a href="{{ url_for('kfz_uebersicht') }}">Details</a></p>
   {% endif %}
   {% else %}
-  <details class="erklaerung"><summary>ℹ️ Was ist enthalten und wie wird gerechnet?</summary>
-  <p class="help">Gezählt wird, was dir zugeordnet ist: dein Einkommen, Verträge mit dir als Vertragsinhaber (sonst: Abbuchung von deinem eigenen Konto), deine Fahrzeuge und Immobilien. {% if ek.hat_gemeinsam %}Gemeinsame Haushaltsausgaben, z. B. vom Gemeinschaftskonto, sind nicht enthalten – sie stehen unter <a href="{{ url_for('dashboard', ansicht='haushalt') }}">🏠 Haushalt</a>.{% endif %}</p>
+  <details class="erklaerung"><summary>{{ 'ℹ' | symbol }} Was ist enthalten und wie wird gerechnet?</summary>
+  <p class="help">Gezählt wird, was dir zugeordnet ist: dein Einkommen, Verträge mit dir als Vertragsinhaber (sonst: Abbuchung von deinem eigenen Konto), deine Fahrzeuge und Immobilien. {% if ek.hat_gemeinsam %}Gemeinsame Haushaltsausgaben, z. B. vom Gemeinschaftskonto, sind nicht enthalten – sie stehen unter <a href="{{ url_for('dashboard', ansicht='haushalt') }}">{{ '🏠' | symbol }} Haushalt</a>.{% endif %}</p>
   {% endif %}
   <p class="help">Einnahmen = Netto inkl. 13. Gehalt und Sonderzahlungen{{ ' und Mieteinnahmen (warm)' if im and im.ein }}, auf den Monat umgerechnet. Ausgaben = laufende Verträge und Kontoführung{{ ', Miete, Darlehensraten und Hauskosten' if im and im.aus }}{{ ', Kfz-Steuer, Werkstatt und Tanken (Ø der letzten 12 Monate)' if kz and kz.aus }}. Lebensmittel usw. sind nicht enthalten.</p>
   </details>
@@ -83,7 +84,7 @@
 {% endif %}
 
 {% if im and im.offen %}
-<div class="flash info">💶 {{ im.offen | length }} Miete(n) noch nicht als eingegangen markiert –
+<div class="flash info">{{ '💶' | symbol }} {{ im.offen | length }} Miete(n) noch nicht als eingegangen markiert –
   <a href="{{ url_for('immobilien_mieteingaenge') }}">zu den Mieteingängen</a></div>
 {% endif %}
 
@@ -99,20 +100,10 @@
 {% endif %}
 
 <section class="card">
-  <div class="abschnitt-titel"><h2>🗓 Fristen in den nächsten {{ WARN_DAYS }} Tagen <small class="count">{{ fristen|length }}</small></h2>
-    <a href="{{ url_for('calendar') }}">Zum Fristenkalender →</a></div>
+  <div class="abschnitt-titel"><h2>{{ '🗓' | symbol }} Fristen in den nächsten {{ WARN_DAYS }} Tagen <small class="count">{{ fristen|length }}</small></h2>
+    <a href="{{ url_for('calendar') }}">Zum Fristenkalender</a></div>
   {% if fristen %}
-  <table class="table caltable">
-    <tbody>{% for x in fristen %}
-      <tr class="{{ 'danger' if x.tage < 0 else ('warn' if x.tage <= 14) }}">
-        <td class="nowrap col-date">{{ x.datum | date }}</td>
-        <td>{% if perm(x.link_entity) %}<a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ x.titel }}</a>{% else %}{{ x.titel }}{% endif %}{% if x.hinweis %} <small class="muted-text">({{ x.hinweis }})</small>{% endif %}</td>
-        <td class="col-fz">{% if x.bezug and x.bezug_entity != x.link_entity and perm(x.bezug_entity) %}<a href="{{ url_for('entity_detail', entity=x.bezug_entity, rid=x.bezug_id) }}">{{ x.bezug }}</a>{% elif x.bezug_entity == x.link_entity %}{{ x.bezug }}{% elif x.bezug %}{{ x.bezug }}{% endif %}</td>
-        <td class="col-art"><span class="badge">{{ x.art }}</span></td>
-        <td class="num col-tage"><span class="badge">{{ 'überfällig' if x.tage < 0 else ('heute' if x.tage == 0 else ('morgen' if x.tage == 1 else x.tage ~ ' Tage')) }}</span></td>
-      </tr>{% endfor %}
-    </tbody>
-  </table>
+  {{ fristen_liste(fristen) }}
   {% else %}<p class="muted-text">Nichts fällig. 👍</p>{% endif %}
   <p class="help">Tipp: Die Fristen gibt es auch im iPhone-Kalender – den Link findest du im Fristenkalender.</p>
 </section>
@@ -120,36 +111,36 @@
 {% if vt %}
 <div class="grid2">
   <section class="card flush">
-    <h2 class="pad">📊 {{ 'Fixkosten' if ansicht == 'haushalt' else 'Deine Fixkosten' }} nach Kategorie</h2>
+    <h2 class="pad">{{ '📊' | symbol }} {{ 'Fixkosten' if ansicht == 'haushalt' else 'Deine Fixkosten' }} nach Kategorie</h2>
     {% if vt.kategorien %}
     <table class="table">
-      <thead><tr><th>Kategorie</th><th class="num">Verträge</th><th class="num">pro Monat</th><th class="num">pro Jahr</th></tr></thead>
+      <thead><tr><th>Kategorie</th><th class="num breit">Verträge</th><th class="num">pro Monat</th><th class="num">pro Jahr</th></tr></thead>
       <tbody>{% for k, (n, m) in vt.kategorien %}
-        <tr><td><a href="{{ url_for('entity_list', entity='vertraege', kategorie=k) }}">{{ k }}</a></td><td class="num">{{ n }}</td>
+        <tr><td><a href="{{ url_for('entity_list', entity='vertraege', kategorie=k) }}">{{ k }}</a>{% if vt.monat %}<progress class="anteil" max="{{ vt.monat }}" value="{{ m or 0 }}" aria-hidden="true"></progress>{% endif %}</td><td class="num breit">{{ n }}</td>
             <td class="num nowrap">{{ m | money or '–' }}</td><td class="num nowrap">{{ (m * 12) | money or '–' }}</td></tr>
       {% endfor %}</tbody>
-      <tfoot><tr><td><strong>Summe</strong></td><td class="num"><strong>{{ vt.anzahl }}</strong></td>
+      <tfoot><tr><td><strong>Summe</strong></td><td class="num breit"><strong>{{ vt.anzahl }}</strong></td>
         <td class="num nowrap"><strong>{{ vt.monat | money or '0,00 €' }}</strong></td><td class="num nowrap"><strong>{{ vt.jahr | money or '0,00 €' }}</strong></td></tr></tfoot>
     </table>
     {% else %}<p class="muted-text pad pad-b">Noch keine Verträge erfasst. <a href="{{ url_for('entity_edit', entity='vertraege') }}">Ersten Vertrag anlegen</a></p>{% endif %}
   </section>
 
   <section class="card">
-    <h2>💶 {{ 'Die teuersten Verträge' if ansicht == 'haushalt' else 'Deine teuersten Verträge' }}</h2>
-    {% if vt.teuerste %}<ul class="plain">{% for v in vt.teuerste %}
-      <li><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a> – {{ v._monat | money }} / Monat
-        <small class="muted-text">({{ v.kategorie }})</small></li>
+    <h2>{{ '💶' | symbol }} {{ 'Die teuersten Verträge' if ansicht == 'haushalt' else 'Deine teuersten Verträge' }} <small class="muted-text">pro Monat</small></h2>
+    {% if vt.teuerste %}<ul class="plain werte">{% for v in vt.teuerste %}
+      <li><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>
+        <small class="muted-text">{{ v.kategorie }}</small><strong>{{ v._monat | money }}</strong></li>
     {% endfor %}</ul>{% else %}<p class="muted-text">Noch keine Beiträge erfasst.</p>{% endif %}
 
     {% if vt.konten %}
-    <h3>🏦 Abbuchungen je Konto</h3>
-    <ul class="plain">{% for k in vt.konten %}
-      <li><a href="{{ url_for('entity_detail', entity='konten', rid=k.id) }}">{{ names.konten[k.id] }}</a> – {{ k._abb_monat | money }} / Monat
-        <small class="muted-text">({{ k._abb | length }} Verträge)</small></li>
+    <h3>{{ '🏦' | symbol }} Abbuchungen je Konto</h3>
+    <ul class="plain werte">{% for k in vt.konten %}
+      <li><a href="{{ url_for('entity_detail', entity='konten', rid=k.id) }}">{{ names.konten[k.id] }}</a>
+        <small class="muted-text">{{ k._abb | length }} {{ 'Vertrag' if k._abb | length == 1 else 'Verträge' }}</small><strong>{{ k._abb_monat | money }}</strong></li>
     {% endfor %}</ul>
     {% endif %}
     {% if vt.ohne_laufzeit or vt.ohne_beitrag or vt.ohne_beleg or vt.ohne_konto %}
-    <h3>⚠ Noch unvollständig</h3>
+    <h3>{{ '⚠' | symbol }} Noch unvollständig</h3>
     <ul class="plain">
       {% for v in vt.ohne_laufzeit %}<li><a href="{{ url_for('entity_edit', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a> – ohne Beginn/Laufzeitende, Kündigungsfrist kann nicht berechnet werden</li>{% endfor %}
       {% for v in vt.ohne_beitrag %}<li><a href="{{ url_for('entity_edit', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a> – ohne Beitrag</li>{% endfor %}

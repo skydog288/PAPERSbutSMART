@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Module{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>🧩 Module</h1></div>
+<div class="pagehead"><h1>{{ '🧩' | symbol }} Module</h1></div>
 <p class="help modhint">Hier schaltest du ganze Bereiche des Portals ein oder aus. Ein ausgeschaltetes Modul verschwindet für <strong>alle</strong> Benutzer aus Menü, Übersicht, Suche und Fristenkalender – auch für Administratoren. <strong>Die Daten bleiben vollständig erhalten</strong> und sind nach dem Einschalten sofort wieder da, ebenso die Rechte der Benutzer.</p>
 <form method="post" class="form">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -10,13 +10,13 @@
     {% set inst = key in installed %}{% set an = key in ENABLED_MODULES %}
     <label class="card modcard {{ 'on' if an else 'off' }} {{ 'locked' if key == 'core' or not inst }}">
       <div class="modhead">
-        <span class="modicon">{{ m.icon }}</span>
+        <span class="modicon">{{ m.icon | symbol }}</span>
         <strong>{{ m.title }}</strong>
         {% if key == 'core' %}<span class="badge">immer aktiv</span>
         {% elif not inst %}<span class="badge">nicht freigeschaltet</span>
         {% else %}<span class="switch"><input type="checkbox" name="m_{{ key }}" value="1" {{ 'checked' if an }}><span class="slider"></span></span>{% endif %}
       </div>
-      {% if m.group %}<small class="muted-text">💻 {{ m.group }}</small>{% endif %}
+      {% if m.group %}<small class="muted-text">{{ '💻' | symbol }} {{ m.group }}</small>{% endif %}
       <p class="help">{{ m.desc }}</p>
       {% if zaehler.get(key) %}<p class="modcount">{% for t, n in zaehler[key] %}<span>{{ t }}: <strong>{{ n }}</strong></span>{% endfor %}</p>{% endif %}
       {% if not inst and key != 'core' %}<p class="help">Zum Freischalten <code>{{ key }}</code> in <code>MODULES</code> der <code>docker-compose.yml</code> ergänzen und neu starten.</p>{% endif %}

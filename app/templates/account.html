@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Mein Konto{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>⚙️ Mein Konto</h1></div>
+<div class="pagehead"><h1>{{ '⚙' | symbol }} Mein Konto</h1></div>
 
 {% if recovery_codes %}
 <div class="card recovery">
-  <h2>🔑 Deine Wiederherstellungscodes</h2>
+  <h2>{{ '🔑' | symbol }} Deine Wiederherstellungscodes</h2>
   <p>Damit kommst du ins Portal, falls das Handy verloren geht. <strong>Jeder Code funktioniert genau einmal.</strong>
      Bitte jetzt ausdrucken oder im Passwort-Tresor speichern – sie werden nicht noch einmal angezeigt.</p>
   <div class="codes">{% for c in recovery_codes %}<code>{{ c }}</code>{% endfor %}</div>
@@ -14,9 +14,9 @@
 </div>
 {% else %}
 
-<div class="grid2">
+<div class="grid2 abstand">
 <section class="card" id="zwei-faktor">
-  <h2>🔐 Zwei-Faktor-Anmeldung</h2>
+  <h2>{{ '🔐' | symbol }} Zwei-Faktor-Anmeldung</h2>
   {% if totp_enabled %}
     <p><span class="badge ok">aktiv</span> Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt.</p>
     <p class="help">Verbleibende Wiederherstellungscodes: <strong>{{ recovery_left }}</strong></p>
@@ -64,7 +64,7 @@
 
 <form class="card form" method="post" action="{{ url_for('mail_konto') }}" id="benachrichtigungen">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <h2>📧 E-Mail-Benachrichtigungen</h2>
+  <h2>{{ '📧' | symbol }} E-Mail-Benachrichtigungen</h2>
   {% if not mail_aktiv %}
     <div class="flash info">Der Mailversand ist noch nicht eingerichtet. Du kannst deine Auswahl trotzdem schon speichern – Mails kommen, sobald der Administrator ihn unter „E-Mail-Versand“ eingerichtet hat.</div>
   {% endif %}

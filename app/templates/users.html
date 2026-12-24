@@ -2,7 +2,7 @@
 {% from "_rechte.html" import matrix %}
 {% block title %}Benutzer & Rechte{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>🔑 Benutzer &amp; Rechte</h1></div>
+<div class="pagehead"><h1>{{ '🔑' | symbol }} Benutzer &amp; Rechte</h1></div>
 <div class="card flush">
 <table class="table">
   <thead><tr><th>Benutzer</th><th>Rechte</th><th>Person</th><th>2FA</th><th>Passwort setzen</th><th></th></tr></thead>
@@ -37,7 +37,7 @@
 <p class="help">L = lesen, B = bearbeiten. Rechteänderungen gelten sofort, auch für bereits angemeldete Benutzer. Einträge mit „nur für mich“ sieht nur, wer sie angelegt hat – auch Administratoren nicht.</p>
 
 <section class="card">
-  <h2>🔒 Einträge „nur für mich“</h2>
+  <h2>{{ '🔒' | symbol }} Einträge „nur für mich“</h2>
   {% if privat_je_nutzer %}
   <p>Private Einträge je Benutzer (nur die Anzahl, Inhalte sieht nur der Besitzer selbst):
     {% for name, n in privat_je_nutzer | dictsort %}<strong>{{ name }}</strong>: {{ n }}{{ ' · ' if not loop.last }}{% endfor %}</p>

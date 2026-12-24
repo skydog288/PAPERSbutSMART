@@ -2,7 +2,7 @@
 {% block title %}Kündigung – {{ titel }}{% endblock %}
 {% block content %}
 <div class="pagehead noprint">
-  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">📄 {{ titel }}</a> / Kündigung</h1>
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ '📄' | symbol }} {{ titel }}</a> / Kündigung</h1>
 </div>
 <form class="card form noprint" method="post" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -23,7 +23,7 @@
   <p><label class="check inline"><input type="checkbox" name="merken" value="1" {{ 'checked' if w.merken }}> Adressen für das nächste Mal merken</label></p>
   <div class="formactions">
     <button class="btn">Brief aktualisieren</button>
-    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+    <button type="button" class="btn primary js-print">{{ '🖨' | symbol }} Drucken / als PDF</button>
     {% if v.status == 'aktiv' %}<button class="btn" name="aktion" value="eintragen">✓ Ist verschickt – als gekündigt eintragen</button>{% endif %}
   </div>
   <p class="help">Nach Änderungen erst „Brief aktualisieren“, dann drucken und unterschreiben. Ob eine E-Mail reicht, steht im Vertrag. Am besten so verschicken, dass du den Zugang nachweisen kannst. Mustertext ohne Gewähr, keine Rechtsberatung.</p>

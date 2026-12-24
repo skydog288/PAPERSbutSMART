@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Paperless{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>📎 Paperless</h1>
+<div class="pagehead"><h1>{{ '📎' | symbol }} Paperless</h1>
   {% if aktiv %}<span class="badge ok">eingerichtet</span>{% else %}<span class="badge">nicht eingerichtet</span>{% endif %}</div>
 
 {% if env_aktiv %}

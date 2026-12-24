@@ -14,7 +14,7 @@
     <thead><tr><th>Modul</th><th>kein Zugriff</th><th>lesen</th><th>bearbeiten</th></tr></thead>
     <tbody>
     {% for m in perm_modules %}{% set lvl = mods.get(m, 0) %}
-      <tr class="{{ 'muted' if m not in ENABLED_MODULES }}"><td>{{ MODULES[m].icon }} {{ perm_labels.get(m, MODULES[m].title) }}
+      <tr class="{{ 'muted' if m not in ENABLED_MODULES }}"><td>{{ MODULES[m].icon | symbol }} {{ perm_labels.get(m, MODULES[m].title) }}
             {% if m not in ENABLED_MODULES %}<span class="badge">ausgeschaltet</span>{% endif %}
 </td>
         {% for v, n in [('', 0), ('lesen', 1), ('bearbeiten', 2)] %}

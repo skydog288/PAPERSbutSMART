@@ -2,12 +2,12 @@
 {% block title %}Jahresübersicht {{ jahr }} – {{ name }}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='immobilien', rid=o.id) }}">🏡 {{ name }}</a> / Jahresübersicht {{ jahr }}</h1>
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='immobilien', rid=o.id) }}">{{ '🏡' | symbol }} {{ name }}</a> / Jahresübersicht {{ jahr }}</h1>
   <div class="actions noprint">
     <a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
     {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
-    <a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr, format='csv') }}">⬇ CSV für Steuerberater</a>
-    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+    <a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr, format='csv') }}">{{ '⬇' | symbol }} CSV für Steuerberater</a>
+    <button type="button" class="btn primary js-print">{{ '🖨' | symbol }} Drucken / als PDF</button>
   </div>
 </div>
 

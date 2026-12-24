@@ -30,7 +30,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.13.1"
+APP_VERSION = "1.14.0"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -384,6 +384,7 @@ ALL_ENTITIES = {
 import immobilien  # noqa: E402
 import kfz  # noqa: E402
 import rechnungen  # noqa: E402
+import symbole  # noqa: E402
 import altersvorsorge  # noqa: E402
 import haushaltsbuch  # noqa: E402
 import mail_modul  # noqa: E402
@@ -827,6 +828,8 @@ if os.environ.get("BEHIND_PROXY", "0") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 app.jinja_env.filters["date"] = fmt_date
+app.jinja_env.filters["symbol"] = symbole.symbol
+app.jinja_env.globals["MONATE_KURZ"] = [m[:3] for m in haushaltsbuch.MONATE]
 app.jinja_env.filters["money"] = fmt_money
 app.jinja_env.filters["intern"] = intern
 URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.I)
@@ -2282,7 +2285,7 @@ def calendar():
         items = [x for x in items if x.get("art") == art]
     groups = []
     for x in items:
-        key = "Ohne Datum" if x["datum"] is None else ("Überfällig" if x["tage"] < 0 else x["datum"].strftime("%m/%Y"))
+        key = "Ohne Datum" if x["datum"] is None else ("Überfällig" if x["tage"] < 0 else f"{haushaltsbuch.MONATE[x['datum'].month - 1]} {x['datum'].year}")
         if not groups or groups[-1][0] != key:
             groups.append((key, []))
         groups[-1][1].append(x)
@@ -3548,7 +3551,7 @@ def branding_css():
     black, white = (0, 0, 0), (255, 255, 255)
     css = f""":root {{
   --brand: {_mix(p, p, 0)}; --brand-2: {_mix(a, a, 0)};
-  --primary: {_mix(p, p, 0)}; --primary-h: {_mix(p, black, .18)}; --link: {_mix(p, black, .1)};
+  --primary: {_mix(p, p, 0)}; --primary-h: {_mix(p, black, .18)}; --link: {_mix(p, black, .38)};
   --brand-soft: rgba({p[0]},{p[1]},{p[2]},.14); --accent-soft: rgba({a[0]},{a[1]},{a[2]},.16);
   --accent: {_mix(a, black, .45)};
 }}

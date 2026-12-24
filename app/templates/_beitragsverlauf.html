@@ -1,7 +1,7 @@
 {# Beitragsverlauf auf der Detailseite eines Vertrags #}
 {% set b = extra.beitraege %}
 <details class="card klappkarte" id="beitraege" {{ 'open' if b.zeilen }}>
-  <summary><h2>📈 Beitragsverlauf <small class="count">{{ b.zeilen | length }}</small></h2>{% if not b.zeilen %}<span class="muted-text">füllt sich von selbst, sobald sich der Beitrag ändert</span>{% endif %}</summary>
+  <summary><h2>{{ '📈' | symbol }} Beitragsverlauf <small class="count">{{ b.zeilen | length }}</small></h2>{% if not b.zeilen %}<span class="muted-text">füllt sich von selbst, sobald sich der Beitrag ändert</span>{% endif %}</summary>
   {% if b.gesamt %}<p>Seit {{ b.gesamt.seit | date }}: <strong>{{ '+' if b.gesamt.diff > 0 }}{{ b.gesamt.diff | money or '0,00 €' }} pro Monat</strong> ({{ '%+.1f' | format(b.gesamt.prozent) | replace('.', ',') }} %)</p>{% endif %}
   {% if b.zeilen %}
   <table class="table karten">

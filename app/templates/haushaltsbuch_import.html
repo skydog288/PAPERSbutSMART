@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Umsätze importieren{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>⬆ Umsätze importieren</h1>
+<div class="pagehead"><h1>{{ '⬆' | symbol }} Umsätze importieren</h1>
   <div class="actions"><a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht') }}">Zum Haushaltsbuch</a></div></div>
 
 {% if not konten %}

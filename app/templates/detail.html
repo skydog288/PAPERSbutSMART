@@ -2,21 +2,21 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon }} {{ ent.title }}</a> / {{ title }}
-    {% if row.sichtbarkeit == PRIVAT %}<span class="badge privat" title="Nur für dich sichtbar">🔒 nur für mich</span>{% endif %}</h1>
+  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon | symbol }} {{ ent.title }}</a> / {{ title }}
+    {% if row.sichtbarkeit == PRIVAT %}<span class="badge privat" title="Nur für dich sichtbar">{{ '🔒' | symbol }} nur für mich</span>{% endif %}</h1>
   <div class="actions">
-    {% if entity == 'einkommen' and row.mitarbeiterportal | safe_url %}<a class="btn" href="{{ row.mitarbeiterportal | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Mitarbeiterportal</a>{% endif %}
-    {% if entity == 'konten' and row.onlinebanking | safe_url %}<a class="btn" href="{{ row.onlinebanking | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Online-Banking</a>{% endif %}
+    {% if entity == 'einkommen' and row.mitarbeiterportal | safe_url %}<a class="btn" href="{{ row.mitarbeiterportal | safe_url }}" target="_blank" rel="noopener noreferrer">{{ '🌐' | symbol }} Mitarbeiterportal</a>{% endif %}
+    {% if entity == 'konten' and row.onlinebanking | safe_url %}<a class="btn" href="{{ row.onlinebanking | safe_url }}" target="_blank" rel="noopener noreferrer">{{ '🌐' | symbol }} Online-Banking</a>{% endif %}
     {% if entity in ('vertraege', 'konten', 'einkommen', 'fahrzeuge') %}
-      {% if row.bitwarden | safe_url %}<a class="btn" href="{{ row.bitwarden | safe_url }}" target="_blank" rel="noopener noreferrer">🔑 In Bitwarden öffnen</a>{% endif %}
-      {% if row.kundenportal | safe_url %}<a class="btn" href="{{ row.kundenportal | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Kundenportal</a>{% endif %}
+      {% if row.bitwarden | safe_url %}<a class="btn" href="{{ row.bitwarden | safe_url }}" target="_blank" rel="noopener noreferrer">{{ '🔑' | symbol }} In Bitwarden öffnen</a>{% endif %}
+      {% if row.kundenportal | safe_url %}<a class="btn" href="{{ row.kundenportal | safe_url }}" target="_blank" rel="noopener noreferrer">{{ '🌐' | symbol }} Kundenportal</a>{% endif %}
     {% endif %}
     {% if can_edit %}
     {% if entity == 'vertraege' and (row.sparte or row.kategorie == 'Versicherung') and perm('schaeden', 2) %}
       <a class="btn ghost" href="{{ url_for('entity_edit', entity='schaeden', vertrag_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Schadenfall</a>
     {% endif %}
     {% if entity == 'vertraege' and row.status != 'beendet' %}
-      <a class="btn ghost" href="{{ url_for('vertrag_kuendigung', vid=row.id) }}">✉️ Kündigungsschreiben</a>
+      <a class="btn ghost" href="{{ url_for('vertrag_kuendigung', vid=row.id) }}">{{ '✉' | symbol }} Kündigungsschreiben</a>
     {% endif %}
     {% if entity == 'vertraege' and perm('termine', 2) %}
       <a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', vertrag_id=row.id, kategorie='Vertrag', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Termin</a>
@@ -26,13 +26,13 @@
       {% if perm('vertraege', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', person_id=row.id) }}">+ Vertrag</a>{% endif %}
       {% if perm('termine', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', person_id=row.id, next=request.path) }}">+ Termin</a>{% endif %}
     {% endif %}
-    <a class="btn primary" href="{{ url_for('entity_edit', entity=entity, rid=row.id) }}">✏️ Bearbeiten</a>
+    <a class="btn primary" href="{{ url_for('entity_edit', entity=entity, rid=row.id) }}">{{ '✏' | symbol }} Bearbeiten</a>
     <details class="mehr">
       <summary class="btn ghost" title="Weitere Aktionen">⋯</summary>
       <div class="mehr-liste">
         <form method="post" action="{{ url_for('entity_delete', entity=entity, rid=row.id) }}" data-confirm="{{ ent.singular }} „{{ title }}“ löschen? Du findest den Eintrag danach 30 Tage lang im Papierkorb. {{ cascade_hinweis }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-          <button class="danger-text">🗑 {{ ent.singular }} löschen</button>
+          <button class="danger-text">{{ '🗑' | symbol }} {{ ent.singular }} löschen</button>
         </form>
       </div>
     </details>
@@ -137,14 +137,14 @@
   {% endfor %}
   </dl>
   {% endfor %}
-  <p class="meta">Angelegt {{ row.created | replace('T', ' ') }} · zuletzt geändert {{ row.updated | replace('T', ' ') }}</p>
+  <p class="meta">Angelegt am {{ (row.created or '')[:10] | date }}, zuletzt geändert am {{ (row.updated or '')[:10] | date }} um {{ (row.updated or '')[11:16] }} Uhr</p>
 </div>
 
 {% if extra.beitraege and (extra.beitraege.zeilen or can_edit) %}{% include "_beitragsverlauf.html" %}{% endif %}
 
 {% if bilder is not none %}
 <details class="card klappkarte" id="fotos" {{ 'open' if bilder_count }}>
-  <summary><h2>📷 Fotos <small class="count">{{ bilder_count }}</small></h2>{% if not bilder_count %}<span class="muted-text">noch keine – zum Hinzufügen aufklappen</span>{% endif %}</summary>
+  <summary><h2>{{ '📷' | symbol }} Fotos <small class="count">{{ bilder_count }}</small></h2>{% if not bilder_count %}<span class="muted-text">noch keine – zum Hinzufügen aufklappen</span>{% endif %}</summary>
   {% for kat, items in bilder %}
   <h3>{{ kat }}</h3>
   <div class="gallery">
@@ -174,7 +174,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label class="dropzone">
       <input type="file" name="fotos" accept="image/*" multiple required class="js-fileinput">
-      <span class="dz-text">📷 Fotos auswählen oder mit dem Handy aufnehmen<br><small>mehrere möglich · JPG/PNG · werden verkleinert, Standortdaten entfernt</small></span>
+      <span class="dz-text">{{ '📷' | symbol }} Fotos auswählen oder mit dem Handy aufnehmen<br><small>mehrere möglich · JPG/PNG · werden verkleinert, Standortdaten entfernt</small></span>
     </label>
     <div class="filterbar">
       <select name="kategorie">
@@ -191,7 +191,7 @@
 
 {% if entity in BELEG_ENTITIES %}
 <details class="card klappkarte" id="belege" {{ 'open' if belege or pl_q or pl_results is not none or pl_error }}>
-  <summary><h2>📎 Belege aus Paperless <small class="count">{{ belege|length }}</small></h2>{% if not belege %}<span class="muted-text">noch keine – zum Verknüpfen aufklappen</span>{% endif %}</summary>
+  <summary><h2>{{ '📎' | symbol }} Belege aus Paperless <small class="count">{{ belege|length }}</small></h2>{% if not belege %}<span class="muted-text">noch keine – zum Verknüpfen aufklappen</span>{% endif %}</summary>
   {% if belege %}
   <div class="docs">
     {% for b in belege %}
@@ -224,7 +224,7 @@
       <select name="pl_sort" aria-label="Sortierung" {{ 'data-autosubmit' if pl_results is not none }}>
         {% for k, (label, _) in PL_SORTIERUNG.items() %}<option value="{{ k }}" {{ 'selected' if k == pl_sort }}>{{ label }}</option>{% endfor %}
       </select>
-      <button class="btn">🔍 In Paperless suchen</button>
+      <button class="btn">{{ '🔍' | symbol }} In Paperless suchen</button>
     </form>
     {% if pl_error %}<div class="flash error">{{ pl_error }}</div>{% endif %}
     {% if pl_results is not none %}
@@ -260,7 +260,7 @@
         <button class="btn">Verknüpfen</button>
       </form>
       <p class="help">Die ID steht in Paperless in der Adresszeile: …/documents/<strong>1234</strong>/details
-        {% if not PAPERLESS_API %}<br>Für Suche, Vorschaubilder und PDF-Anzeige Paperless {% if is_admin %}unter <a href="{{ url_for('paperless_settings') }}">📎 Paperless</a>{% else %}vom Administrator unter „Paperless“{% endif %} einrichten.{% endif %}</p>
+        {% if not PAPERLESS_API %}<br>Für Suche, Vorschaubilder und PDF-Anzeige Paperless {% if is_admin %}unter <a href="{{ url_for('paperless_settings') }}">{{ '📎' | symbol }} Paperless</a>{% else %}vom Administrator unter „Paperless“{% endif %} einrichten.{% endif %}</p>
     </details>
   {% endif %}
 </details>
@@ -268,7 +268,7 @@
 
 {% for rel in related %}
 <section class="card flush">
-  <h2 class="pad">{{ rel.ent.icon }} {{ rel.ent.title }} <small class="count">{{ rel.rows|length }}</small></h2>
+  <h2 class="pad">{{ rel.ent.icon | symbol }} {{ rel.ent.title }} <small class="count">{{ rel.rows|length }}</small></h2>
   <table class="table clickable karten">
     <thead><tr>{% for c in rel.cols %}<th>{{ COMPUTED_LABELS[c] if c.startswith('_') else (rel.ent.fields | selectattr('name', 'equalto', c) | first).label }}</th>{% endfor %}</tr></thead>
     <tbody>{% for r, cells, cls in rel.rows %}

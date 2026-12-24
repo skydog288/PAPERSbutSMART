@@ -2,17 +2,17 @@
 {% block title %}{{ ent.title }}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>{{ ent.icon }} {{ ent.title }} <small class="count">{{ table|length }}</small></h1>
+  <h1>{{ ent.icon | symbol }} {{ ent.title }} <small class="count">{{ table|length }}</small></h1>
   <div class="actions">
     <details class="mehr">
       <summary class="btn ghost" title="Export und Import">⋯ Mehr</summary>
       <div class="mehr-liste">
-        <a href="{{ url_for('export_csv', entity=entity) }}">⬇ Als CSV-Datei exportieren</a>
+        <a href="{{ url_for('export_csv', entity=entity) }}">{{ '⬇' | symbol }} Als CSV-Datei exportieren</a>
         {% if can_edit %}
         {% if ent.fields | selectattr('type', 'equalto', 'secret') | list %}
-        <a data-confirm="Der Export enthält verschlüsselte Felder im Klartext. Datei sicher aufbewahren! Fortfahren?" href="{{ url_for('export_csv', entity=entity, geheim=1) }}">⬇ Export inkl. geschützter Felder</a>
+        <a data-confirm="Der Export enthält verschlüsselte Felder im Klartext. Datei sicher aufbewahren! Fortfahren?" href="{{ url_for('export_csv', entity=entity, geheim=1) }}">{{ '⬇' | symbol }} Export inkl. geschützter Felder</a>
         {% endif %}
-        {% if perm(ent.module, 2) %}<a href="{{ url_for('import_csv', entity=entity) }}">⬆ Aus CSV-Datei importieren</a>{% endif %}
+        {% if perm(ent.module, 2) %}<a href="{{ url_for('import_csv', entity=entity) }}">{{ '⬆' | symbol }} Aus CSV-Datei importieren</a>{% endif %}
         {% endif %}
       </div>
     </details>
@@ -51,7 +51,7 @@
   <tbody>
   {% for row, cells, cls in table %}
     <tr class="{{ cls }}" data-href="{{ url_for('entity_detail', entity=entity, rid=row.id) }}">
-      {% for v in cells %}{% set c = ent.list_cols[loop.index0] %}<td class="{{ 'num nowrap' if c in ('_monatlich', '_betrag') }}" data-label="{{ COMPUTED_LABELS[c] if c.startswith('_') else fm[c].label }}">{% if loop.first %}<a href="{{ url_for('entity_detail', entity=entity, rid=row.id) }}">{{ v or '–' }}</a>{% if row.sichtbarkeit == PRIVAT %} <span class="badge privat" title="Nur für dich sichtbar">🔒</span>{% endif %}{% else %}{{ v }}{% endif %}</td>{% endfor %}
+      {% for v in cells %}{% set c = ent.list_cols[loop.index0] %}<td class="{{ 'num nowrap' if c in ('_monatlich', '_betrag') }}{{ 'status' if c == 'status' }}" data-label="{{ COMPUTED_LABELS[c] if c.startswith('_') else fm[c].label }}">{% if loop.first %}<a href="{{ url_for('entity_detail', entity=entity, rid=row.id) }}">{{ v or '–' }}</a>{% if row.sichtbarkeit == PRIVAT %} <span class="badge privat" title="Nur für dich sichtbar">{{ '🔒' | symbol }}</span>{% endif %}{% elif c == 'status' and v %}<span class="badge {{ 'ok' if v in ('aktiv', 'reguliert', 'bezahlt', 'erledigt') else ('warn' if v in ('gekündigt', 'offen', 'in Bearbeitung') else '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}
     </tr>
   {% else %}
     <tr><td colspan="{{ ent.list_cols|length }}" class="empty">Keine Einträge{% if q or status or kategorie %} für diesen Filter{% endif %}.
@@ -64,5 +64,5 @@
 </table>
 </div>
 {% if gekuerzt %}<p class="help">Angezeigt werden die neuesten {{ table|length }} Einträge – {{ gekuerzt }} ältere sind ausgeblendet. Mit dem Suchfeld oder einem Filter findest du alle.</p>{% endif %}
-{% if entity == 'vertraege' %}<p class="legend"><span class="lg warn"></span> Kündigungsfrist endet in den nächsten {{ WARN_DAYS }} Tagen · <span class="lg danger"></span> überfällig · 🔒 nur für dich sichtbar</p>{% endif %}
+{% if entity == 'vertraege' %}<p class="legend"><span class="lg warn"></span> Kündigungsfrist endet in den nächsten {{ WARN_DAYS }} Tagen · <span class="lg danger"></span> überfällig · {{ '🔒' | symbol }} nur für dich sichtbar</p>{% endif %}
 {% endblock %}

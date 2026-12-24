@@ -2,7 +2,7 @@
 {% from "_rechte.html" import matrix %}
 {% block title %}Rechte {{ u.username }}{% endblock %}
 {% block content %}
-<div class="pagehead"><h1><a class="crumb" href="{{ url_for('users') }}">🔑 Benutzer</a> / {{ u.username }}</h1></div>
+<div class="pagehead"><h1><a class="crumb" href="{{ url_for('users') }}">{{ '🔑' | symbol }} Benutzer</a> / {{ u.username }}</h1></div>
 <form class="card form" method="post">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="formgrid">

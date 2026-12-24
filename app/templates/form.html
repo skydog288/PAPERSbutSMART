@@ -2,9 +2,9 @@
 {% block title %}{{ ent.singular }} {{ 'bearbeiten' if rid else 'anlegen' }}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon }} {{ ent.title }}</a> / {{ 'Bearbeiten' if rid else 'Neu' }}</h1>
+  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon | symbol }} {{ ent.title }}</a> / {{ 'Bearbeiten' if rid else 'Neu' }}</h1>
 </div>
-<form class="card form" method="post" autocomplete="off">
+<form class="card form eintrag" method="post" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   {% if stand %}<input type="hidden" name="stand" value="{{ stand }}">{% endif %}
   {% if request.args.get('next') | intern %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}

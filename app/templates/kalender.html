@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_fristen.html" import fristen_liste with context %}
 {% block title %}Fristenkalender{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>🗓 Fristenkalender</h1>
+  <h1>{{ '🗓' | symbol }} Fristenkalender</h1>
   {% if perm('termine', 2) %}<div class="actions"><a class="btn primary" href="{{ url_for('entity_edit', entity='termine', next=request.full_path) }}">+ Termin</a></div>{% endif %}
 </div>
 <form class="filterbar" method="get">
@@ -16,28 +17,21 @@
   </select>
 </form>
 
+{% if groups %}
+<div class="card zeitplan">
 {% for key, items in groups %}
-<section class="card flush">
-  <h2 class="pad {{ 'danger-text' if key == 'Überfällig' }}">{{ key }} <small class="count">{{ items|length }}</small></h2>
-  <table class="table caltable">
-    <tbody>{% for x in items %}
-      <tr class="{{ 'danger' if x.tage is not none and x.tage < 0 else ('warn' if x.tage is not none and x.tage <= WARN_DAYS) }}">
-        <td class="nowrap col-date">{{ x.datum | date if x.datum else '–' }}</td>
-        <td>{% if perm(x.link_entity) %}<a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ x.titel }}</a>{% else %}{{ x.titel }}{% endif %}
-          {% if x.hinweis %}<small class="muted-text">({{ x.hinweis }})</small>{% endif %}</td>
-        <td class="col-fz">{% if x.bezug and x.bezug_entity != x.link_entity and perm(x.bezug_entity) %}<a href="{{ url_for('entity_detail', entity=x.bezug_entity, rid=x.bezug_id) }}">{{ x.bezug }}</a>{% elif x.bezug_entity == x.link_entity %}{{ x.bezug }}{% endif %}</td>
-        <td class="col-art"><span class="badge">{{ x.art }}</span></td>
-        <td class="num nowrap col-tage">{% if x.tage is not none %}{{ 'seit ' ~ (-x.tage) ~ ' Tagen' if x.tage < 0 else ('heute' if x.tage == 0 else 'in ' ~ x.tage ~ ' Tagen') }}{% endif %}</td>
-      </tr>{% endfor %}
-    </tbody>
-  </table>
+<section class="monat {{ 'ueberfaellig' if key == 'Überfällig' }}">
+  <h2>{{ key }} <small class="count">{{ items|length }}</small></h2>
+  {{ fristen_liste(items) }}
 </section>
+{% endfor %}
+</div>
 {% else %}
 <div class="card"><p class="muted-text">Keine Fristen im gewählten Zeitraum. Sie entstehen aus den Verträgen (letzter Kündigungstag, Vertragsende) und aus den Terminen &amp; Erinnerungen.</p></div>
-{% endfor %}
+{% endif %}
 
 <div class="card" id="abo">
-  <h2>📲 Fristen im iPhone-Kalender (iCloud, Mac, Outlook, Google)</h2>
+  <h2>{{ '📲' | symbol }} Fristen im iPhone-Kalender (iCloud, Mac, Outlook, Google)</h2>
   <p>Alle Fristen, die <strong>du</strong> im Portal siehst, erscheinen automatisch in deinem Kalender – mit Erinnerung 7 Tage vorher. Deine „nur für mich“-Einträge sind dabei, die privaten Einträge anderer nicht. Dein persönlicher Abo-Link:</p>
   <p><code class="copyline">{{ ics_url }}</code> <button type="button" class="btn small js-copytext" data-text="{{ ics_url }}">Kopieren</button></p>
   <div class="grid2 abo-hilfe">
@@ -58,6 +52,6 @@
       </ol>
     </div>
   </div>
-  <p class="help">⚠ <strong>Wichtig:</strong> Wählst du am Mac als Ort „iCloud“, ruft nicht dein Gerät, sondern <em>Apple</em> den Link ab – dann müsste das Portal aus dem Internet erreichbar sein. Das Abo direkt auf jedem Gerät funktioniert dagegen auch nur im Heimnetz bzw. über VPN/Tailnet. Der Link enthält einen geheimen Schlüssel – nicht weitergeben. Wer ihn kennt, sieht Termine und Vertragsnamen, aber keine Kosten.</p>
+  <p class="help">{{ '⚠' | symbol }} <strong>Wichtig:</strong> Wählst du am Mac als Ort „iCloud“, ruft nicht dein Gerät, sondern <em>Apple</em> den Link ab – dann müsste das Portal aus dem Internet erreichbar sein. Das Abo direkt auf jedem Gerät funktioniert dagegen auch nur im Heimnetz bzw. über VPN/Tailnet. Der Link enthält einen geheimen Schlüssel – nicht weitergeben. Wer ihn kennt, sieht Termine und Vertragsnamen, aber keine Kosten.</p>
 </div>
 {% endblock %}

@@ -2,12 +2,12 @@
 {% block title %}Steuerbelege {{ jahr }}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1><a class="crumb" href="{{ url_for('rechnungen_uebersicht') }}">🧾 Rechnungen</a> / Steuer {{ jahr }}</h1>
+  <h1><a class="crumb" href="{{ url_for('rechnungen_uebersicht') }}">{{ '🧾' | symbol }} Rechnungen</a> / Steuer {{ jahr }}</h1>
   <div class="actions noprint">
     <a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
     {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
-    <a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr, format='csv') }}">⬇ CSV für Steuerberater</a>
-    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+    <a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr, format='csv') }}">{{ '⬇' | symbol }} CSV für Steuerberater</a>
+    <button type="button" class="btn primary js-print">{{ '🖨' | symbol }} Drucken / als PDF</button>
   </div>
 </div>
 
@@ -20,7 +20,7 @@
 
 {% if st.ohne_beleg or st.bar or st.ohne_arbeit %}
 <section class="card">
-  <h2>⚠ Bitte prüfen</h2>
+  <h2>{{ '⚠' | symbol }} Bitte prüfen</h2>
   <ul class="plain">
     {% for r in st.ohne_arbeit %}<li><a href="{{ url_for('entity_edit', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – Arbeitskosten fehlen (für § 35a zählt nur der Lohnanteil)</li>{% endfor %}
     {% for r in st.bar %}<li><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – bar bezahlt: für § 35a nicht anerkannt</li>{% endfor %}
@@ -31,7 +31,7 @@
 
 {% if st.wk_personen %}
 <section class="card">
-  <h2>💼 Werbungskosten je Person</h2>
+  <h2>{{ '💼' | symbol }} Werbungskosten je Person</h2>
   <ul class="plain">{% for p in st.wk_personen %}
     <li><strong>{{ p.name }}</strong>: {{ p.summe | money }}
       {% if p.ueber %}<span class="badge ok">über dem Pauschbetrag</span> – lohnt sich in der Steuererklärung

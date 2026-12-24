@@ -2,16 +2,16 @@
 {% block title %}Nebenkostenabrechnung {{ jahr }} – {{ mv.partei }}{% endblock %}
 {% block content %}
 <div class="pagehead noprint">
-  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='mietverhaeltnisse', rid=mv.id) }}">🔑 {{ mv.partei }}</a> / Nebenkostenabrechnung {{ jahr }}</h1>
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='mietverhaeltnisse', rid=mv.id) }}">{{ '🔑' | symbol }} {{ mv.partei }}</a> / Nebenkostenabrechnung {{ jahr }}</h1>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
     {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
-    <button type="button" class="btn js-print">🖨 Drucken / als PDF</button>
+    <button type="button" class="btn js-print">{{ '🖨' | symbol }} Drucken / als PDF</button>
     {% if kann_speichern %}
     <form method="post">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="jahr" value="{{ jahr }}">
       {% if vz_eingabe %}<input type="hidden" name="vz" value="{{ vz_eingabe }}">{% endif %}
-      <button class="btn primary">{{ '✓ Gespeichert – erneut speichern' if gespeichert else '💾 Abrechnung speichern' }}</button>
+      <button class="btn primary">{{ '✓ Gespeichert – erneut speichern' if gespeichert else 'Abrechnung speichern' }}</button>
     </form>
     {% endif %}
   </div>
@@ -28,7 +28,7 @@
   <p class="help">Ohne Eingabe gelten die Vorauszahlungen laut Mietvertrag: {{ nk.monate }} × {{ nk.vz_monat | money }} = {{ nk.vz_vertrag | money }}.
     Zugrunde liegen alle Kosten des Objekts mit „Auf Mieter umlegen“, die zum Jahr {{ jahr }} gehören.
     {% if gespeichert %}<br>Gespeichert am {{ gespeichert.zugang | date }}: Ergebnis {{ gespeichert.ergebnis | money }} – <a href="{{ url_for('entity_detail', entity='nk_abrechnungen', rid=gespeichert.id) }}">zur gespeicherten Abrechnung</a>.{% endif %}</p>
-  <p class="help">⚠ Die Abrechnung muss dem Mieter spätestens am <strong>{{ nk.frist | date }}</strong> zugehen (12 Monate nach Ende des Abrechnungszeitraums), sonst sind Nachforderungen in der Regel ausgeschlossen. Die Vorlage ersetzt keine Rechtsberatung – bitte vor dem Versand prüfen.</p>
+  <p class="help">{{ '⚠' | symbol }} Die Abrechnung muss dem Mieter spätestens am <strong>{{ nk.frist | date }}</strong> zugehen (12 Monate nach Ende des Abrechnungszeitraums), sonst sind Nachforderungen in der Regel ausgeschlossen. Die Vorlage ersetzt keine Rechtsberatung – bitte vor dem Versand prüfen.</p>
 </div>
 
 <article class="card brief">

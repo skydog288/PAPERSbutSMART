@@ -2,12 +2,12 @@
 {% block title %}Haushaltsbuch{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>🛒 Haushaltsbuch <small class="muted-text daytitle">{{ monat }}</small></h1>
+  <h1>{{ '🛒' | symbol }} Haushaltsbuch <small class="muted-text daytitle">{{ monat }}</small></h1>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht', monat=vor) }}">◀ Vormonat</a>
     {% if not ist_aktuell %}<a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht', monat=nach) }}">Nächster ▶</a>{% endif %}
     {% if perm('buchungen', 2) %}
-    <a class="btn" href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a>
+    <a class="btn" href="{{ url_for('haushaltsbuch_import') }}">{{ '⬆' | symbol }} Umsätze importieren</a>
     <a class="btn primary" href="{{ url_for('entity_edit', entity='buchungen', datum=heute.isoformat(), art='Ausgabe', zahlungsart='bar', next=request.full_path) }}">+ Ausgabe</a>
     {% endif %}
   </div>
@@ -18,9 +18,9 @@
   <h2>So geht's los</h2>
   <ol>
     <li>Im Online-Banking die <strong>Umsätze als CSV</strong> exportieren (Kreditkarte und PayPal genauso).</li>
-    <li>Unter <a href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a> die Datei hochladen und das Konto wählen. Schon vorhandene Umsätze werden erkannt – überlappende Zeiträume sind kein Problem.</li>
+    <li>Unter <a href="{{ url_for('haushaltsbuch_import') }}">{{ '⬆' | symbol }} Umsätze importieren</a> die Datei hochladen und das Konto wählen. Schon vorhandene Umsätze werden erkannt – überlappende Zeiträume sind kein Problem.</li>
     <li>Beim <strong>Sortieren</strong> jedem Händler einmal eine Kategorie geben. Mit „immer so“ merkt sich das Portal das als Regel und sortiert künftig selbst.</li>
-    <li>Optional unter <a href="{{ url_for('entity_list', entity='hb_budgets') }}">🎯 Budgets</a> ein Monatsbudget je Kategorie festlegen.</li>
+    <li>Optional unter <a href="{{ url_for('entity_list', entity='hb_budgets') }}">{{ '🎯' | symbol }} Budgets</a> ein Monatsbudget je Kategorie festlegen.</li>
   </ol>
   <p class="help">Barzahlungen trägst du mit „+ Ausgabe“ von Hand ein – auf Wunsch mit Foto vom Kassenbon.</p>
 </section>
@@ -57,7 +57,7 @@
   {% endif %}
 </section>
 
-<div class="tiles two">
+<div class="grid2 abstand">
 <section class="card">
   <h2>Verlauf</h2>
   <table class="table"><tbody>{% for v in u.verlauf %}
@@ -68,7 +68,7 @@
 </section>
 <section class="card">
   <h2>Wo das Geld hinging</h2>
-  {% if u.top %}<ul class="plain">{% for n, s in u.top %}<li>{{ n }} <span class="muted-text">– {{ s | money }}</span></li>{% endfor %}</ul>
+  {% if u.top %}<ul class="plain werte">{% for n, s in u.top %}<li>{{ n }}<strong>{{ s | money }}</strong></li>{% endfor %}</ul>
   {% else %}<p class="muted-text">Noch nichts in diesem Monat.</p>{% endif %}
 </section>
 </div>
@@ -76,16 +76,16 @@
 <section class="card">
   <h2>Weiteres</h2>
   <p>
-    <a class="btn small" href="{{ url_for('entity_list', entity='buchungen') }}">🛒 Alle Umsätze</a>
-    <a class="btn small" href="{{ url_for('entity_list', entity='hb_regeln') }}">🪄 Regeln</a>
-    <a class="btn small" href="{{ url_for('entity_list', entity='hb_budgets') }}">🎯 Budgets</a>
+    <a class="btn small" href="{{ url_for('entity_list', entity='buchungen') }}">{{ '🛒' | symbol }} Alle Umsätze</a>
+    <a class="btn small" href="{{ url_for('entity_list', entity='hb_regeln') }}">{{ '🪄' | symbol }} Regeln</a>
+    <a class="btn small" href="{{ url_for('entity_list', entity='hb_budgets') }}">{{ '🎯' | symbol }} Budgets</a>
   </p>
   {% if perm('buchungen', 2) %}
   <form method="post" action="{{ url_for('haushaltsbuch_regeln_anwenden') }}" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path }}">
     <label class="check inline"><input type="checkbox" name="alle" value="1"> auch schon sortierte (nicht die von Hand sortierten)</label>
-    <button class="btn small">🪄 Regeln jetzt anwenden</button>
+    <button class="btn small">{{ '🪄' | symbol }} Regeln jetzt anwenden</button>
   </form>
   {% endif %}
   <p class="help">Variabel heißt hier: alles außer Abbuchungen von Verträgen, Umbuchungen zwischen eigenen Konten und Einnahmen. Erstattungen in einer Kategorie (z. B. eine Rücksendung) werden dort abgezogen. Noch nicht sortierte Ausgaben zählen schon mit.</p>
