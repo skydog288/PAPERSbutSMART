@@ -12,6 +12,7 @@
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <h2>Verbindung</h2>
   <p class="help">Damit lassen sich Dokumente aus Paperless-ngx bei Verträgen, Rechnungen, Fahrzeugen usw. suchen und verknüpfen, mit Vorschaubild und PDF-Anzeige. Die Einstellungen gelten für <strong>alle Benutzer</strong>. Die Dokumente bleiben in Paperless.</p>
+  <p class="help"><strong>Wer sieht was?</strong> Wer Einträge bearbeiten darf, findet über die Suche alle Dokumente, die der Paperless-Benutzer dieses Tokens sieht. Ausgenommen sind Dokumente, die nur an Einträgen hängen, die er nicht sehen darf, z. B. „nur für mich“. Private Dokumente also gleich mit einem privaten Eintrag verknüpfen oder in Paperless für diesen Benutzer sperren.</p>
   <div class="formgrid">
     <label><span>Adresse für das Portal <em>*</em></span><input name="paperless_url" value="{{ werte.paperless_url or (env.url if env_aktiv else '') }}" placeholder="http://paperless:8000">
       <small class="help">So erreicht das Portal Paperless, z. B. über den Containernamen im selben Docker-Netz.</small></label>

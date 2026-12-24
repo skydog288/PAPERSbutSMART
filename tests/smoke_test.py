@@ -1370,6 +1370,101 @@ check(_r.headers["Location"].endswith("/login") and os.path.exists(os.path.join(
       and not db().execute("SELECT 1 FROM vertraege WHERE bezeichnung='Verlauf'").fetchone(),
       "Automatisches Backup direkt eingespielt, Datei bleibt erhalten")
 
+print("Neu in 1.13.1: Benutzer-Nummern, private Paperless-Dokumente, Sicherung vor dem Update")
+_rechte = {f"r_{m}": "bearbeiten" for m in portal.MODULES}
+
+
+def benutzer(name):
+    post(c, T, "/benutzer", dict(username=name, password="partner12345", **_rechte))
+    return db().execute("SELECT id FROM users WHERE username=?", (name,)).fetchone()[0]
+
+
+_alt = benutzer("alt")
+pa, Ta = login("alt", "partner12345")
+nr(post(pa, Ta, "/e/vertraege/neu", vertrag(bezeichnung="Altgeheim", sichtbarkeit=portal.PRIVAT, beitrag="10")))
+with portal.app.test_request_context():
+    _link = f"/kalender/{_alt}.ics?token={portal.user_ics_token(_alt)}"
+check(pa.get(_link).status_code == 200, "Kalender-Link des Benutzers geht")
+post(c, T, f"/benutzer/{_alt}/loeschen", {})
+_neu = benutzer("neu")
+pn, Tn = login("neu", "partner12345")
+check(_neu > _alt and "Altgeheim" not in pn.get("/e/vertraege").get_data(as_text=True)
+      and pn.get(_link).status_code == 404, "Neuer Benutzer erbt weder Privates noch Kalender-Link eines gelöschten")
+_d = db()  # Bestand aus 1.13.0: Zähler fehlt noch
+_d.execute("DELETE FROM users WHERE id=?", (_neu,))
+_d.execute("DELETE FROM portal_settings WHERE key='benutzer_nr'")
+_d.commit()
+portal.init_db()
+check(benutzer("neu") > _alt, "… auch wenn der Benutzer schon vor diesem Update gelöscht wurde")
+pn, Tn = login("neu", "partner12345")
+
+_orig = (portal.paperless_request, portal.paperless_correspondents, portal.PAPERLESS_URL, portal.PAPERLESS_TOKEN)
+portal.paperless_request = lambda pfad, params=None, **kw: {"results": list(_docs)} if pfad.endswith("documents/") \
+    else next(x for x in _docs if f"/{x['id']}/" in pfad)
+portal.paperless_correspondents = lambda: {}
+portal.PAPERLESS_URL, portal.PAPERLESS_TOKEN = "http://paperless.test", "x"
+portal.app.jinja_env.globals["PAPERLESS_API"] = True
+_d = db()
+_d.execute("DELETE FROM belege WHERE paperless_id IN (1, 2, 3)")
+_d.execute("DELETE FROM papierkorb")
+_d.commit()
+_priv = nr(post(pn, Tn, "/e/vertraege/neu", vertrag(bezeichnung="Privat mit Dokument", sichtbarkeit=portal.PRIVAT)))
+_gem = nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="Gemeinsam", sichtbarkeit="gemeinsam")))
+post(pn, Tn, f"/e/vertraege/{_priv}/belege", dict(paperless_id="2"))
+
+
+def treffer(client):
+    s = client.get(f"/e/vertraege/{_gem}?pl_q=Rechnung").get_data(as_text=True)
+    return [x["id"] for x in _docs if x["title"] in s]
+
+
+def verknuepft(client, token, doc):
+    post(client, token, f"/e/vertraege/{_gem}/belege", dict(paperless_id=str(doc)))
+    return bool(db().execute("SELECT 1 FROM belege WHERE entity_id=? AND paperless_id=?", (_gem, doc)).fetchone())
+
+
+check(treffer(c) == [1, 3] and treffer(pn) == [1, 2, 3], "Paperless-Suche blendet Dokumente fremder privater Einträge aus")
+check(not verknuepft(c, T, 2), "… und sie lassen sich nicht per Nummer verknüpfen")
+post(pn, Tn, f"/e/vertraege/{_priv}/loeschen", {})
+check(treffer(c) == [1, 3] and not verknuepft(c, T, 2), "… auch nicht, wenn der Eintrag im Papierkorb liegt")
+check(verknuepft(pn, Tn, 2) and "Rechnung neu" in c.get(f"/e/vertraege/{_gem}").get_data(as_text=True),
+      "Der Besitzer kann das Dokument selbst freigeben")
+_eink = nr(post(c, T, "/e/einkommen/neu", dict(arbeitgeber="Muster GmbH", person_id="1", art="Vollzeit", status="aktiv",
+                                              sichtbarkeit="gemeinsam")))
+post(c, T, f"/e/einkommen/{_eink}/belege", dict(paperless_id="3"))
+_d = db()
+_d.execute("UPDATE users SET rechte=? WHERE username='neu'", (json.dumps(dict(vertraege="bearbeiten")),))
+_d.commit()
+check(3 not in treffer(pn) and 3 in treffer(c), "Ohne Recht für Einkommen: dessen Dokumente bleiben verborgen")
+portal.paperless_request, portal.paperless_correspondents, portal.PAPERLESS_URL, portal.PAPERLESS_TOKEN = _orig
+portal.app.jinja_env.globals["PAPERLESS_API"] = False
+
+wartung.vor_update(portal)
+check(not os.path.exists(wartung._update_kopie()), "Gleiche Version: keine Sicherung beim Start")
+einst(app_version="1.13.0", backup_auto="0")
+_nr = int(wert("benutzer_nr"))
+wartung.vor_update(portal)
+portal.init_db()
+check(os.path.exists(wartung._update_kopie()) and wert("app_version") == portal.APP_VERSION,
+      "Neue Version: Datenbank vor dem Umbau kopiert")
+post(c, T, "/e/personen/neu", {"vorname": "NachDemUpdate"})
+os.environ["BACKUP_DIR"] = os.path.join(DATA, "haushalt.db", "geht-nicht")
+check(not wartung.update_backup() and os.path.exists(wartung._update_kopie())
+      and "Backup klappt gerade nicht" in c.get("/").get_data(as_text=True), "… Fehler wird gemeldet, Kopie bleibt")
+os.environ["BACKUP_DIR"] = _alt_dir
+einst(backup_versuch="")
+check(wartung.update_backup() and not os.path.exists(wartung._update_kopie()) and not wert("backup_fehler"),
+      "… neuer Versuch klappt")
+_vu = next((b["datei"] for b in wartung.liste() if "_vor_update" in b["datei"]), "")
+check(_vu and "(vor dem Update)" in c.get("/backup").get_data(as_text=True)
+      and c.get(f"/backup/auto/{_vu}").status_code == 200, "Backup-Seite zeigt den Stand vor dem Update")
+benutzer("spaeter")
+post(c, T, "/backup/wiederherstellen", dict(auto=_vu, bestaetigung="wiederherstellen"))
+c, T = login("admin", "admin12345")
+check(T and not db().execute("SELECT 1 FROM personen WHERE vorname='NachDemUpdate'").fetchone()
+      and db().execute("SELECT 1 FROM bilder").fetchone() is not None, "Stand vor dem Update lässt sich einspielen")
+check(int(wert("benutzer_nr")) == _nr + 1, "Benutzer-Nummern bleiben auch nach dem Einspielen verbraucht")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} Prüfung(en) fehlgeschlagen:\n - " + "\n - ".join(FEHLER))

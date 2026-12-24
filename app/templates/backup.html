@@ -17,6 +17,7 @@
     <button class="btn">Speichern</button>
     <button class="btn primary" name="aktion" value="jetzt">Jetzt sichern</button>
   </form>
+  <p class="help">Nach jedem Update legt das Portal außerdem den Stand von vorher ab („vor dem Update“), auch wenn das tägliche Backup ausgeschaltet ist.</p>
   <p class="help">Zusätzlich bleibt der erste Stand jedes Monats {{ auto_monate }} Monate lang erhalten. Die Dateien enthalten den Schlüssel und alle privaten Einträge – der Ordner sollte nur für dich zugänglich sein.</p>
   {% if auto %}
   <details {{ 'open' if auto | length <= 5 }}><summary>{{ auto | length }} Backup{{ 's' if auto | length != 1 }} vorhanden</summary>

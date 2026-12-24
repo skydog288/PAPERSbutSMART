@@ -2,7 +2,7 @@
 Betrieb: automatisches Backup und Papierkorb.
 
 Backup: einmal am Tag ein geprüftes Komplett-Backup in einen eigenen Ordner (/backup, in Docker über BACKUP_ZIEL
-einstellbar). Klappt es nicht, gibt es jede Stunde einen neuen Versuch und einen Hinweis auf der Startseite.
+einstellbar). Vor jedem Update zusätzlich der Stand der alten Version. Klappt es nicht, gibt es jede Stunde einen neuen Versuch und einen Hinweis auf der Startseite.
 Papierkorb: Gelöschte Einträge bleiben TAGE_PAPIERKORB Tage mit Fotos und Verknüpfungen wiederherstellbar.
 """
 import datetime as dt
@@ -18,7 +18,7 @@ P = None  # Portal-Modul (app.py), wird in register() gesetzt
 MONATE_BEHALTEN = 6    # zusätzlich zu den letzten Backups: der erste Stand jedes Monats
 TAGE_PAPIERKORB = 30
 NEUER_VERSUCH = dt.timedelta(hours=1)
-AUTO_RE = re.compile(r"auto_(\d{4}-\d{2})-\d{2}_\d{6}\.zip")
+AUTO_RE = re.compile(r"auto_(\d{4}-\d{2})-\d{2}_\d{6}(_vor_update)?\.zip")
 BEHALTEN_OPTIONEN = [7, 14, 30, 60]
 DEFAULTS = dict(backup_auto="1", backup_uhrzeit="03:00", backup_behalten="14", backup_letzter="", backup_fehler="",
                 backup_versuch="")
@@ -74,7 +74,8 @@ def liste():
         except OSError:
             continue
         zeit = dt.datetime.strptime(n[5:22], "%Y-%m-%d_%H%M%S")
-        out.append(dict(datei=n, mb=mb, zeit=zeit.strftime("%d.%m.%Y %H:%M")))
+        out.append(dict(datei=n, mb=mb, zeit=zeit.strftime("%d.%m.%Y %H:%M")
+                        + (" (vor dem Update)" if "_vor_update" in n else "")))
     return out
 
 
@@ -97,8 +98,9 @@ def _aufraeumen(pfad, behalten):
             os.remove(os.path.join(pfad, n))
 
 
-def backup_erstellen(behalten=14):
-    """Legt ein Komplett-Backup an und prüft es. Gibt den Dateinamen zurück, Fehler kommen als Ausnahme."""
+def backup_erstellen(behalten=14, vor_update=False):
+    """Legt ein Komplett-Backup an und prüft es. Gibt den Dateinamen zurück, Fehler kommen als Ausnahme.
+    vor_update: mit der Datenbank-Kopie, die beim Start der neuen Version angelegt wurde."""
     import zipfile
     with _SPERRE:
         pfad, _eigener = ordner()
@@ -114,11 +116,12 @@ def backup_erstellen(behalten=14):
         if frei < bedarf * 1.1:
             raise RuntimeError(f"Zu wenig Platz im Backup-Ordner: gebraucht werden ca. {bedarf / 1024 / 1024:.0f} MB, "
                                f"frei sind {frei / 1024 / 1024:.0f} MB.")
-        name = f"auto_{dt.datetime.now():%Y-%m-%d_%H%M%S}.zip"
+        zeit = dt.datetime.fromtimestamp(os.path.getmtime(_update_kopie())) if vor_update else dt.datetime.now()
+        name = f"auto_{zeit:%Y-%m-%d_%H%M%S}{'_vor_update' if vor_update else ''}.zip"
         ziel = os.path.join(pfad, name)
         tmp = ziel + ".tmp"
         try:
-            P._komplett_zip(tmp)
+            P._komplett_zip(tmp, _update_kopie() if vor_update else None)
             with zipfile.ZipFile(tmp) as z:
                 if z.testzip() is not None or "haushalt.db" not in z.namelist():
                     raise RuntimeError("Das Backup war nach dem Schreiben beschädigt.")
@@ -176,7 +179,78 @@ def backup_faellig():
     return True
 
 
+# Vor einem Update: Beim Start wird nur schnell die Datenbank kopiert, damit das Portal gleich da ist. Das Backup mit
+# allen Fotos entsteht daraus kurz danach im Hintergrund (Fotos ändert ein Update nicht).
+def _update_kopie():
+    return os.path.join(P.DATA_DIR, ".vor_update.db")
+
+
+def update_kopie_verwerfen():
+    if os.path.exists(_update_kopie()):
+        os.remove(_update_kopie())
+
+
+def vor_update(portal):
+    """Beim Start, bevor sich an der Datenbank etwas ändert: Lief zuletzt eine andere Version, den Stand kopieren.
+    Klappt das nicht, startet das Portal trotzdem und meldet es auf der Startseite."""
+    global P
+    P = portal
+    if not os.path.exists(P.DB_PATH):
+        return
+    db = _db()
+    try:
+        tabellen = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "users" not in tabellen:
+            return
+        alt = db.execute("SELECT value FROM portal_settings WHERE key='app_version'").fetchone() \
+            if "portal_settings" in tabellen else None
+        if (alt and alt[0] == P.APP_VERSION) or os.path.exists(_update_kopie()):  # noch offene Kopie nicht ersetzen
+            return
+        tmp = _update_kopie() + ".tmp"
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            P._db_snapshot(tmp)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, _update_kopie())
+            if "portal_settings" in tabellen:
+                _set(db, "backup_versuch", "")
+        except (OSError, sqlite3.Error) as e:
+            print(f"[Backup] Sicherung vor dem Update fehlgeschlagen: {e}", flush=True)
+            if "portal_settings" in tabellen:
+                _set(db, "backup_fehler", "Vor dem Update ließ sich der alte Stand nicht sichern. Bitte prüfen, ob auf "
+                                          "dem Server noch Speicherplatz frei ist.")
+        db.commit()
+    finally:
+        db.close()
+
+
+def update_backup():
+    """Vom Planer jede Minute aufgerufen: aus der Kopie von vor dem Update ein Komplett-Backup machen."""
+    if not os.path.exists(_update_kopie()):
+        return False
+    db = _db()
+    try:
+        cfg = einstellungen(db)
+        jetzt = dt.datetime.now()
+        if cfg["backup_versuch"] > jetzt.isoformat():
+            return False
+        fehler = ""
+        try:
+            backup_erstellen(_behalten(cfg), vor_update=True)
+            update_kopie_verwerfen()
+        except Exception as e:
+            fehler = str(e) or type(e).__name__
+        _set(db, "backup_versuch", (jetzt + NEUER_VERSUCH).isoformat(timespec="seconds") if fehler else "")
+        _set(db, "backup_fehler", fehler[:500])
+        db.commit()
+        return not fehler
+    finally:
+        db.close()
+
+
 def planer():
+    update_backup()
     backup_faellig()
     papierkorb_leeren()
 
@@ -186,7 +260,7 @@ def hinweise(admin):
     db = P.get_db()
     out = []
     cfg = einstellungen(db)
-    if admin and cfg["backup_auto"] == "1" and cfg["backup_fehler"]:
+    if admin and cfg["backup_fehler"] and (cfg["backup_auto"] == "1" or os.path.exists(_update_kopie())):
         letzter = P.fmt_date(cfg["backup_letzter"][:10]) if cfg["backup_letzter"] else "noch keins"
         out.append((f"Das automatische Backup klappt gerade nicht: {cfg['backup_fehler']} "
                     f"Letztes Backup: {letzter}. Das Portal versucht es jede Stunde neu.", "backup"))
