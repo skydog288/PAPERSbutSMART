@@ -4,7 +4,7 @@
 <div class="login-wrap">
   <form class="card login" method="post">
     <img class="login-logo" src="{{ url_for('branding_file', name='logo.png') }}" alt="{{ BRAND_NAME }}">
-    <h1>{{ BRAND_NAME }}</h1>
+    <h1 class="{{ 'nur-vorlesen' if BRAND_NAME == 'PAPERSbutSMART' }}">{{ BRAND_NAME }}</h1>
     <p class="muted-text">{{ BRAND_SUBTITLE }}</p>
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}

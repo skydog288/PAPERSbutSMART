@@ -1465,6 +1465,26 @@ check(T and not db().execute("SELECT 1 FROM personen WHERE vorname='NachDemUpdat
       and db().execute("SELECT 1 FROM bilder").fetchone() is not None, "Stand vor dem Update lässt sich einspielen")
 check(int(wert("benutzer_nr")) == _nr + 1, "Benutzer-Nummern bleiben auch nach dem Einspielen verbraucht")
 
+# Oberfläche: Liniensymbole und Fristenliste
+import symbole  # noqa: E402
+_svg = open(os.path.join(os.path.dirname(symbole.__file__), "static", "symbole.svg"), encoding="utf-8").read()
+check(all(f'id="{n}"' in _svg for n in symbole.SYMBOLE.values()), "Zu jedem Symbol gibt es ein Bild")
+check(all(e["icon"].rstrip("\ufe0f") in symbole.SYMBOLE for e in portal.ALL_ENTITIES.values()),
+      "Alle Bereiche im Menü haben ein Symbol")
+_heute = portal.TODAY()
+for _tage, _titel in ((-3, "FristAlt"), (5, "FristNah"), (40, "FristFern")):
+    post(c, T, "/e/termine/neu", {"titel": _titel, "datum": (_heute + dt.timedelta(days=_tage)).isoformat(),
+                                  "status": "offen"})
+_kal = c.get("/kalender?tage=90").get_data(as_text=True)
+_zeile = {t: next((z for z in _kal.split('<li class="frist ')[1:] if t in z), "") for t in ("FristAlt", "FristNah", "FristFern")}
+check(_zeile["FristAlt"].startswith("danger") and "überfällig seit 3 Tagen" in _zeile["FristAlt"], "Kalender: Überfälliges rot")
+check(_zeile["FristNah"].startswith("warn") and "in 5 Tagen" in _zeile["FristNah"]
+      and _zeile["FristFern"].startswith('"'), "… nur nahe Fristen hervorgehoben")
+_fern = _heute + dt.timedelta(days=40)
+check(f"{portal.haushaltsbuch.MONATE[_fern.month - 1]} {_fern.year}" in _kal, "… Monate ausgeschrieben")
+check(all(" style=" not in c.get(u).get_data(as_text=True) for u in ("/", "/kalender", "/e/vertraege", "/kfz")),
+      "Keine Formatangaben direkt in den Seiten")
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} Prüfung(en) fehlgeschlagen:\n - " + "\n - ".join(FEHLER))

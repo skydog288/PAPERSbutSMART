@@ -1,5 +1,5 @@
 {# Zusatzbereich auf der Detailseite eines Umsatzes (Modul Haushaltsbuch) #}
 {% set x = extra.haushaltsbuch %}
 {% if x.regel_vorschlag and perm('hb_regeln', 2) %}
-<div class="flash info">Kommt das öfter vor? <a href="{{ url_for('entity_edit', entity='hb_regeln', suchbegriff=x.regel_vorschlag, kategorie=x.kategorie if not x.offen else '', richtung='nur Einnahmen' if row.art == 'Einnahme' else 'nur Ausgaben', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">🪄 Regel für „{{ x.regel_vorschlag }}“ anlegen</a> – dann sortiert das Portal solche Umsätze künftig selbst.</div>
+<div class="flash info">Kommt das öfter vor? <a href="{{ url_for('entity_edit', entity='hb_regeln', suchbegriff=x.regel_vorschlag, kategorie=x.kategorie if not x.offen else '', richtung='nur Einnahmen' if row.art == 'Einnahme' else 'nur Ausgaben', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">{{ '🪄' | symbol }} Regel für „{{ x.regel_vorschlag }}“ anlegen</a> – dann sortiert das Portal solche Umsätze künftig selbst.</div>
 {% endif %}

@@ -26,60 +26,60 @@
       <button type="button" class="navtoggle" aria-expanded="false" aria-controls="sidebar">☰ Menü</button>
     </div>
     <nav>
-      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">🏠 Übersicht</a>
+      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">{{ '🏠' | symbol }} Übersicht</a>
       {% if perm('vertraege') %}
-      <a href="{{ url_for('calendar') }}" class="{{ 'active' if request.endpoint == 'calendar' }}">🗓 Fristenkalender</a>
+      <a href="{{ url_for('calendar') }}" class="{{ 'active' if request.endpoint == 'calendar' }}">{{ '🗓' | symbol }} Fristenkalender</a>
       {% endif %}
       {% set cur = request.view_args.get('entity') if request.view_args else None %}
       {# Jedes Modul ist eine aufklappbare Gruppe. Offen ist automatisch die Gruppe der aktuellen Seite. #}
       {% for mkey in ENABLED_MODULES if mkey != 'core' and perm(mkey) %}
         {% set links %}
-        {% if mkey == 'notfall' %}<a href="{{ url_for('notfallordner') }}" class="{{ 'active' if request.endpoint == 'notfallordner' }}">📕 Notfallordner</a>
-        {% elif mkey == 'versicherungen' and perm('vertraege') %}<a href="{{ url_for('versicherungen') }}" class="{{ 'active' if request.endpoint == 'versicherungen' }}">🛡 Übersicht &amp; Check</a>
-        {% elif mkey == 'immobilien' %}<a href="{{ url_for('immobilien_uebersicht') }}" class="{{ 'active' if request.endpoint in ('immobilien_uebersicht', 'immobilien_jahr', 'immobilien_abrechnung') }}">🏘 Übersicht</a>
-        <a href="{{ url_for('immobilien_mieteingaenge') }}" class="{{ 'active' if request.endpoint == 'immobilien_mieteingaenge' }}">💶 Mieteingänge</a>
-        {% elif mkey == 'kfz' %}<a href="{{ url_for('kfz_uebersicht') }}" class="{{ 'active' if request.endpoint == 'kfz_uebersicht' }}">🚘 Übersicht</a>
-        {% elif mkey == 'rechnungen' %}<a href="{{ url_for('rechnungen_uebersicht') }}" class="{{ 'active' if request.endpoint == 'rechnungen_uebersicht' }}">🛡 Garantien</a>
-        <a href="{{ url_for('rechnungen_steuer') }}" class="{{ 'active' if request.endpoint == 'rechnungen_steuer' }}">📊 Steuer</a>
-        {% elif mkey == 'haushaltsbuch' %}<a href="{{ url_for('haushaltsbuch_uebersicht') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_uebersicht' }}">📊 Monatsübersicht</a>
-        <a href="{{ url_for('haushaltsbuch_import') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_import' }}">⬆ Importieren</a>
-        <a href="{{ url_for('haushaltsbuch_sortieren') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_sortieren' }}">🪄 Sortieren</a>
-        {% elif mkey == 'altersvorsorge' %}<a href="{{ url_for('altersvorsorge_uebersicht') }}" class="{{ 'active' if request.endpoint == 'altersvorsorge_uebersicht' }}">📈 Übersicht &amp; Rentenlücke</a>{% endif %}
+        {% if mkey == 'notfall' %}<a href="{{ url_for('notfallordner') }}" class="{{ 'active' if request.endpoint == 'notfallordner' }}">{{ '📕' | symbol }} Notfallordner</a>
+        {% elif mkey == 'versicherungen' and perm('vertraege') %}<a href="{{ url_for('versicherungen') }}" class="{{ 'active' if request.endpoint == 'versicherungen' }}">{{ '🛡' | symbol }} Übersicht &amp; Check</a>
+        {% elif mkey == 'immobilien' %}<a href="{{ url_for('immobilien_uebersicht') }}" class="{{ 'active' if request.endpoint in ('immobilien_uebersicht', 'immobilien_jahr', 'immobilien_abrechnung') }}">{{ '🏘' | symbol }} Übersicht</a>
+        <a href="{{ url_for('immobilien_mieteingaenge') }}" class="{{ 'active' if request.endpoint == 'immobilien_mieteingaenge' }}">{{ '💶' | symbol }} Mieteingänge</a>
+        {% elif mkey == 'kfz' %}<a href="{{ url_for('kfz_uebersicht') }}" class="{{ 'active' if request.endpoint == 'kfz_uebersicht' }}">{{ '🚘' | symbol }} Übersicht</a>
+        {% elif mkey == 'rechnungen' %}<a href="{{ url_for('rechnungen_uebersicht') }}" class="{{ 'active' if request.endpoint == 'rechnungen_uebersicht' }}">{{ '🛡' | symbol }} Garantien</a>
+        <a href="{{ url_for('rechnungen_steuer') }}" class="{{ 'active' if request.endpoint == 'rechnungen_steuer' }}">{{ '📊' | symbol }} Steuer</a>
+        {% elif mkey == 'haushaltsbuch' %}<a href="{{ url_for('haushaltsbuch_uebersicht') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_uebersicht' }}">{{ '📊' | symbol }} Monatsübersicht</a>
+        <a href="{{ url_for('haushaltsbuch_import') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_import' }}">{{ '⬆' | symbol }} Importieren</a>
+        <a href="{{ url_for('haushaltsbuch_sortieren') }}" class="{{ 'active' if request.endpoint == 'haushaltsbuch_sortieren' }}">{{ '🪄' | symbol }} Sortieren</a>
+        {% elif mkey == 'altersvorsorge' %}<a href="{{ url_for('altersvorsorge_uebersicht') }}" class="{{ 'active' if request.endpoint == 'altersvorsorge_uebersicht' }}">{{ '📈' | symbol }} Übersicht &amp; Rentenlücke</a>{% endif %}
         {% for key, e in ENTITIES.items() if e.module == mkey and e.nav is not sameas false %}
-        <a href="{{ url_for('entity_list', entity=key) }}" class="{{ 'active' if cur == key }}">{{ e.icon }} {{ e.title }}</a>
+        <a href="{{ url_for('entity_list', entity=key) }}" class="{{ 'active' if cur == key }}">{{ e.icon | symbol }} {{ e.title }}</a>
         {% endfor %}
         {% endset %}
         {% if links.count('<a ') == 1 %}
         {{ links }}
         {% else %}
         <details class="nav-mod" data-mod="{{ mkey }}" {{ 'open' if 'class="active"' in links }}>
-          <summary><span class="nav-ico">{{ MODULES[mkey].icon }}</span> {{ MODULES[mkey].title }}</summary>
+          <summary><span class="nav-ico">{{ MODULES[mkey].icon | symbol }}</span> {{ MODULES[mkey].title }}</summary>
           <div class="nav-links">{{ links }}</div>
         </details>
         {% endif %}
       {% endfor %}
       {% if perm('core') %}
       {% for key, e in ENTITIES.items() if e.module == 'core' %}
-      <a href="{{ url_for('entity_list', entity=key) }}" class="{{ 'active' if cur == key }}">{{ e.icon }} {{ e.title }}</a>
+      <a href="{{ url_for('entity_list', entity=key) }}" class="{{ 'active' if cur == key }}">{{ e.icon | symbol }} {{ e.title }}</a>
       {% endfor %}
       {% endif %}
       <div class="nav-sep"></div>
       {% if is_admin %}
       {% set adm = request.endpoint in ('users', 'user_edit', 'modules', 'audit_log', 'mail_settings', 'paperless_settings', 'backup') %}
       <details class="nav-mod" data-mod="verwaltung" {{ 'open' if adm }}>
-        <summary><span class="nav-ico">🔧</span> Verwaltung</summary>
+        <summary><span class="nav-ico">{{ '🔧' | symbol }}</span> Verwaltung</summary>
         <div class="nav-links">
-          <a href="{{ url_for('users') }}" class="{{ 'active' if request.endpoint in ('users', 'user_edit') }}">🔑 Benutzer &amp; Rechte</a>
-          <a href="{{ url_for('modules') }}" class="{{ 'active' if request.endpoint == 'modules' }}">🧩 Module</a>
-          <a href="{{ url_for('audit_log') }}" class="{{ 'active' if request.endpoint == 'audit_log' }}">📜 Protokoll</a>
-          <a href="{{ url_for('mail_settings') }}" class="{{ 'active' if request.endpoint == 'mail_settings' }}">📧 E-Mail-Versand</a>
-          <a href="{{ url_for('paperless_settings') }}" class="{{ 'active' if request.endpoint == 'paperless_settings' }}">📎 Paperless</a>
-          <a href="{{ url_for('backup') }}" class="{{ 'active' if request.endpoint == 'backup' }}">💾 Backup</a>
+          <a href="{{ url_for('users') }}" class="{{ 'active' if request.endpoint in ('users', 'user_edit') }}">{{ '🔑' | symbol }} Benutzer &amp; Rechte</a>
+          <a href="{{ url_for('modules') }}" class="{{ 'active' if request.endpoint == 'modules' }}">{{ '🧩' | symbol }} Module</a>
+          <a href="{{ url_for('audit_log') }}" class="{{ 'active' if request.endpoint == 'audit_log' }}">{{ '📜' | symbol }} Protokoll</a>
+          <a href="{{ url_for('mail_settings') }}" class="{{ 'active' if request.endpoint == 'mail_settings' }}">{{ '📧' | symbol }} E-Mail-Versand</a>
+          <a href="{{ url_for('paperless_settings') }}" class="{{ 'active' if request.endpoint == 'paperless_settings' }}">{{ '📎' | symbol }} Paperless</a>
+          <a href="{{ url_for('backup') }}" class="{{ 'active' if request.endpoint == 'backup' }}">{{ '💾' | symbol }} Backup</a>
         </div>
       </details>
       {% endif %}
-      <a href="{{ url_for('papierkorb') }}" class="{{ 'active' if request.endpoint == 'papierkorb' }}">🗑 Papierkorb</a>
-      <a href="{{ url_for('account') }}" class="{{ 'active' if request.endpoint == 'account' }}">⚙️ Mein Konto</a>
+      <a href="{{ url_for('papierkorb') }}" class="{{ 'active' if request.endpoint == 'papierkorb' }}">{{ '🗑' | symbol }} Papierkorb</a>
+      <a href="{{ url_for('account') }}" class="{{ 'active' if request.endpoint == 'account' }}">{{ '⚙' | symbol }} Mein Konto</a>
     </nav>
     <div class="userbox">
       <div><strong>{{ current_user }}</strong><br><small>{{ 'Administrator' if is_admin else 'Benutzer' }}</small></div>
@@ -92,8 +92,9 @@
   </aside>
   <main class="content">
     {% if perm('core') or perm('vertraege') %}
-    <form class="globalsearch" action="{{ url_for('search') }}">
-      <input type="search" name="q" placeholder="Suche: Vertrag, Anbieter, Vertragsnummer, Termin …" value="{{ request.args.get('q','') if request.endpoint == 'search' }}">
+    <form class="globalsearch" action="{{ url_for('search') }}" role="search">
+      {{ '🔍' | symbol }}
+      <input type="search" name="q" aria-label="Suche" placeholder="Suche: Vertrag, Anbieter, Vertragsnummer, Termin …" value="{{ request.args.get('q','') if request.endpoint == 'search' }}">
     </form>
     {% endif %}
     {% with msgs = get_flashed_messages(with_categories=true) %}
@@ -105,6 +106,6 @@
 {% else %}
   {% block public %}{% endblock %}
 {% endif %}
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v={{ APP_VERSION }}"></script>
 </body>
 </html>

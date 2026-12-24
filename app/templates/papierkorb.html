@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Papierkorb{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>🗑 Papierkorb <small class="count">{{ rows | length }}</small></h1></div>
+<div class="pagehead"><h1>{{ '🗑' | symbol }} Papierkorb <small class="count">{{ rows | length }}</small></h1></div>
 <p class="help">Gelöschte Einträge bleiben hier {{ tage }} Tage, mit Fotos, verknüpften Dokumenten und allem, was dazugehört. Danach entfernt das Portal sie endgültig. Private Einträge siehst nur du selbst.</p>
 <div class="card flush">
 <table class="table karten">
@@ -9,8 +9,8 @@
   <tbody>
   {% for r in rows %}{% set e = ENTITIES[r.entity] %}
   <tr>
-    <td>{{ r.titel }}{% if r.sichtbarkeit == PRIVAT %} 🔒{% endif %}</td>
-    <td data-label="Bereich">{{ e.icon }} {{ e.singular }}{% if r.daten.kinder %} <small class="muted-text">+ {{ r.daten.kinder | length }} dazugehörige</small>{% endif %}{% if r.daten.bilder %} <small class="muted-text">· 📷 {{ r.daten.bilder | length }}</small>{% endif %}</td>
+    <td>{{ r.titel }}{% if r.sichtbarkeit == PRIVAT %} {{ '🔒' | symbol }}{% endif %}</td>
+    <td data-label="Bereich">{{ e.icon | symbol }} {{ e.singular }}{% if r.daten.kinder %} <small class="muted-text">+ {{ r.daten.kinder | length }} dazugehörige</small>{% endif %}{% if r.daten.bilder %} <small class="muted-text">· {{ '📷' | symbol }} {{ r.daten.bilder | length }}</small>{% endif %}</td>
     <td data-label="Gelöscht">{{ r.geloescht[:10] | date }} von {{ r.username }}</td>
     <td data-label="Bleibt bis">{{ r.bis | date }}</td>
     <td data-label="Aktion" class="knopfzelle">

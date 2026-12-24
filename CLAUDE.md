@@ -53,6 +53,8 @@ Actions-Protokolle des bisherigen Repos werden dabei nicht mit veröffentlicht.
 
 - **Content-Security-Policy:** kein Inline-JavaScript, keine `style=`-Attribute und kein `<style>` in
   Portal-Seiten. JS gehört nach `app/static/app.js`, CSS nach `app/static/style.css`.
+- **Symbole** in Vorlagen nur über `{{ '🗓' | symbol }}` (Liste in `app/symbole.py`, Bilder in `app/static/symbole.svg`),
+  Fristenlisten nur über `fristen_liste()` aus `app/templates/_fristen.html`. Orange nur für das, was zu tun ist.
 - Jedes Formular mit `POST` braucht `<input type="hidden" name="csrf" value="{{ csrf_token() }}">`.
 - Neue Felder/Tabellen über `ALL_ENTITIES` (`F(...)`) – die Datenbank wird beim Start automatisch migriert.
   Spalten nie löschen oder umbenennen (Bestandsdaten!).

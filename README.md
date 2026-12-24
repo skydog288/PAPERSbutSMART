@@ -370,3 +370,4 @@ Siehe [`SECURITY.md`](SECURITY.md).
 
 ## Lizenz
 MIT-Lizenz: Nutzen, ändern und weitergeben ist erlaubt, ohne Gewähr. Der Text steht in [`LICENSE`](LICENSE).
+Die Liniensymbole stammen von Lucide (ISC-Lizenz, Text in `app/static/LIZENZ-symbole.txt`).

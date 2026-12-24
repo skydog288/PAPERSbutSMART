@@ -1,0 +1,18 @@
+{# Fristen als Liste mit Kalenderblatt. Aufruf: {{ fristen_liste(liste) }}. Farbe: überfällig rot, bis 14 Tage orange. #}
+{% macro fristen_liste(liste) %}
+<ul class="fristen">{% for x in liste %}
+  {% set eigen = x.bezug and x.bezug_entity == x.link_entity %}
+  {% set stufe = 'danger' if x.tage is not none and x.tage < 0 else ('warn' if x.tage is not none and x.tage <= 14 else '') %}
+  <li class="frist {{ stufe }}">
+    {% if x.datum %}<time class="blatt" datetime="{{ x.datum.isoformat() }}"><span aria-hidden="true">{{ MONATE_KURZ[x.datum.month - 1] }}</span><b aria-hidden="true">{{ x.datum.day }}</b><i class="nur-vorlesen">{{ x.datum | date }}</i></time>
+    {% else %}<span class="blatt leer"><b>–</b></span>{% endif %}
+    <div class="frist-text">
+      {% set haupt = x.bezug if eigen else x.titel %}
+      {% if perm(x.link_entity) %}<a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ haupt }}</a>{% else %}<strong>{{ haupt }}</strong>{% endif %}
+      <small>{% if eigen %}{{ x.titel }}{% elif x.bezug and x.bezug_entity and perm(x.bezug_entity) %}<a href="{{ url_for('entity_detail', entity=x.bezug_entity, rid=x.bezug_id) }}">{{ x.bezug }}</a>{% elif x.bezug %}{{ x.bezug }}{% endif %}{% if x.hinweis %} ({{ x.hinweis }}){% endif %}</small>
+    </div>
+    <span class="frist-art">{{ x.art or '' }}</span>
+    {% if x.tage is not none %}<span class="frist-tage">{{ 'überfällig seit ' ~ (-x.tage) ~ (' Tag' if x.tage == -1 else ' Tagen') if x.tage < 0 else ('heute' if x.tage == 0 else ('morgen' if x.tage == 1 else 'in ' ~ x.tage ~ ' Tagen')) }}</span>{% endif %}
+  </li>{% endfor %}
+</ul>
+{% endmacro %}

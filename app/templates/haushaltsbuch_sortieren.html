@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Umsätze sortieren{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>🪄 Umsätze sortieren <small class="count">{{ gesamt }}</small></h1>
+<div class="pagehead"><h1>{{ '🪄' | symbol }} Umsätze sortieren <small class="count">{{ gesamt }}</small></h1>
   <div class="actions"><a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht') }}">Zum Haushaltsbuch</a></div></div>
 
 {% if not gruppen %}
-<section class="card"><p>✓ Alles sortiert. Neue Umsätze kommen über <a href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a>.</p></section>
+<section class="card"><p>✓ Alles sortiert. Neue Umsätze kommen über <a href="{{ url_for('haushaltsbuch_import') }}">{{ '⬆' | symbol }} Umsätze importieren</a>.</p></section>
 {% else %}
 <p class="help">Gleiche Händler stehen zusammen. Kategorie wählen und speichern – mit <strong>„immer so“</strong> legt das Portal eine Regel an und sortiert solche Umsätze künftig selbst. Den Suchtext kannst du kürzen, z. B. auf den Namen des Händlers ohne Filialnummer. Was du leer lässt, bleibt unsortiert.</p>
 <form method="post" class="card flush">

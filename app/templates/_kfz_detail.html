@@ -26,13 +26,13 @@
 
 {% if x.ohne_versicherung %}<div class="flash info">Für dieses Fahrzeug ist noch keine <strong>Versicherung</strong> verknüpft. Die Kfz-Haftpflicht als Vertrag anlegen und „Gehört zu Fahrzeug“ wählen – dann steht sie auch im Notfallordner.</div>{% endif %}
 {% if row._mehr_als_versichert %}<div class="flash error">Ihr fahrt etwa {{ row._km_jahr | km }} im Jahr, bei der Versicherung sind {{ row.fahrleistung_versicherung | km }} angegeben. Bitte die Fahrleistung bei der Versicherung anpassen – sonst kann es im Schadenfall Ärger geben.</div>{% endif %}
-{% for r in x.reifen_wenig %}<div class="flash error">🛞 {{ r.bezeichnung }}: nur noch {{ r.profil_mm | zahl }} mm Profil – empfohlen sind bei {{ r.saison }}reifen mindestens {{ '4' if r.saison != 'Sommer' else '3' }} mm.</div>{% endfor %}
+{% for r in x.reifen_wenig %}<div class="flash error">{{ '🛞' | symbol }} {{ r.bezeichnung }}: nur noch {{ r.profil_mm | zahl }} mm Profil – empfohlen sind bei {{ r.saison }}reifen mindestens {{ '4' if r.saison != 'Sommer' else '3' }} mm.</div>{% endfor %}
 
 <div class="card immo-aktionen">
   {% if darf %}
-  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_tanken', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">⛽ + Tanken</a>
-  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_werkstatt', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">🔧 + Werkstatt / HU</a>
-  <a class="btn ghost" href="{{ url_for('entity_edit', entity='kfz_reifen', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">🛞 + Reifensatz</a>
+  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_tanken', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">{{ '⛽' | symbol }} + Tanken</a>
+  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_werkstatt', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">{{ '🔧' | symbol }} + Werkstatt / HU</a>
+  <a class="btn ghost" href="{{ url_for('entity_edit', entity='kfz_reifen', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">{{ '🛞' | symbol }} + Reifensatz</a>
   {% if perm('vertraege', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', fahrzeug_id=row.id, kategorie='KFZ', sparte='Kfz-Haftpflicht / Kasko', person_id=row.person_id or '', versicherte=row.kennzeichen or '', zahlweise='jährlich') }}">+ Versicherung</a>
   <a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', fahrzeug_id=row.id, kategorie='KFZ', person_id=row.person_id or '') }}">+ Vertrag (Leasing, Finanzierung …)</a>{% endif %}
   {% if perm('termine', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', fahrzeug_id=row.id, kategorie='Fahrzeug', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Termin</a>{% endif %}
@@ -50,7 +50,7 @@
 
 {% if x.jahreskosten %}
 <section class="card flush">
-  <h2 class="pad">📊 Laufende Kosten je Jahr</h2>
+  <h2 class="pad">{{ '📊' | symbol }} Laufende Kosten je Jahr</h2>
   <table class="table">
     <thead><tr><th>Jahr</th><th class="num">Werkstatt</th><th class="num">Tanken / Laden</th><th class="num">Zusammen</th></tr></thead>
     <tbody>{% for j in x.jahreskosten %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Protokoll{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>📜 Protokoll</h1></div>
+<div class="pagehead"><h1>{{ '📜' | symbol }} Protokoll</h1></div>
 <form class="filterbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Benutzer, Aktion, Detail …">
   <button class="btn">Filtern</button>

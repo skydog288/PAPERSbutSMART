@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}E-Mail-Versand{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>📧 E-Mail-Versand</h1>
+<div class="pagehead"><h1>{{ '📧' | symbol }} E-Mail-Versand</h1>
   {% if aktiv %}<span class="badge ok">eingerichtet</span>{% else %}<span class="badge">nicht eingerichtet</span>{% endif %}</div>
 
 <form class="card form" method="post">

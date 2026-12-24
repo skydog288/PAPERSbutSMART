@@ -3,10 +3,10 @@
 {% block content %}
 <div class="notfall">
 <div class="pagehead">
-  <h1>🆘 Notfallordner <small class="muted-text daytitle">Stand {{ stand }}</small></h1>
+  <h1>{{ '🆘' | symbol }} Notfallordner <small class="muted-text daytitle">Stand {{ stand }}</small></h1>
   <div class="actions">
     {% if perm('notfallinfos', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='notfallinfos', next=request.path) }}">+ Notfall-Info</a>{% endif %}
-    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+    <button type="button" class="btn primary js-print">{{ '🖨' | symbol }} Drucken / als PDF</button>
   </div>
 </div>
 
@@ -17,7 +17,7 @@
   </form>
   <p class="help">Zum Ausdrucken oder als PDF speichern („Drucken“ → „Als PDF speichern“). Ausgedruckt sicher aufbewahren – z. B. beim Testament oder im Tresor – und ab und zu neu drucken.
     Passwörter stehen bewusst nicht hier: Tipp – in Bitwarden den <strong>Notfallzugriff</strong> für den Partner einrichten und hier als Notfall-Info vermerken.
-    {% if privat %}<br>⚠ Diese Ansicht enthält {{ privat }} „nur für mich“-Einträge. Dein Partner sieht sie in seiner Ansicht nicht – was im Ernstfall wichtig ist, besser auf „gemeinsam“ stellen oder diesen Ausdruck hinterlegen.{% endif %}</p>
+    {% if privat %}<br>{{ '⚠' | symbol }} Diese Ansicht enthält {{ privat }} „nur für mich“-Einträge. Dein Partner sieht sie in seiner Ansicht nicht – was im Ernstfall wichtig ist, besser auf „gemeinsam“ stellen oder diesen Ausdruck hinterlegen.{% endif %}</p>
 </div>
 
 <section class="card nf">
@@ -28,7 +28,7 @@
     <tbody>{% for n in items %}
       <tr>
         <td class="nf-t"><a href="{{ url_for('entity_detail', entity='notfallinfos', rid=n.id) }}">{{ n.titel }}</a>{% if n.person_id in names.personen %}<br><small class="muted-text">{{ names.personen[n.person_id] }}</small>{% endif %}</td>
-        <td>{{ n.ansprechpartner or '' }}{% if n.telefon %}<br>☎ {{ n.telefon }}{% endif %}{% if n.email %}<br>✉ {{ n.email }}{% endif %}</td>
+        <td>{{ n.ansprechpartner or '' }}{% if n.telefon %}<br>{{ '☎' | symbol }} {{ n.telefon }}{% endif %}{% if n.email %}<br>{{ '✉' | symbol }} {{ n.email }}{% endif %}</td>
         <td>{% if n.ort %}<strong>Wo:</strong> {{ n.ort }}<br>{% endif %}{% if n.hinweis %}<span class="pre">{{ n.hinweis }}</span>{% endif %}</td>
       </tr>{% endfor %}
     </tbody>
@@ -46,7 +46,7 @@
   {% for x in personen %}{% set p = x.p %}
     <div class="nf-person">
       <h3>{{ names.personen[p.id] }}</h3>
-      <p>{% if p.geburtsdatum %}geb. {{ p.geburtsdatum | date }}<br>{% endif %}{% if p.telefon %}☎ {{ p.telefon }}<br>{% endif %}{% if p.email %}✉ {{ p.email }}{% endif %}</p>
+      <p>{% if p.geburtsdatum %}geb. {{ p.geburtsdatum | date }}<br>{% endif %}{% if p.telefon %}{{ '☎' | symbol }} {{ p.telefon }}<br>{% endif %}{% if p.email %}{{ '✉' | symbol }} {{ p.email }}{% endif %}</p>
       {% if x.arbeit %}<p><strong>Arbeit / Einkommen:</strong><br>{% for e in x.arbeit %}{{ e.arbeitgeber }}{% if e.position %} – {{ e.position }}{% endif %}{% if e.personalnummer %} (Pers.-Nr. {{ e.personalnummer }}){% endif %}<br>{% endfor %}</p>{% endif %}
       {% if x.konten %}<p><strong>Konten:</strong><br>{% for k in x.konten %}{{ names.konten[k.id] }}<br>{% endfor %}</p>{% endif %}
     </div>
@@ -110,7 +110,7 @@
   <table class="table">
     <tbody>
       {% if o.adresse %}<tr><td class="nf-t">Adresse</td><td>{{ o.adresse }}</td></tr>{% endif %}
-      {% if o.kontakt or o.kontakt_telefon %}<tr><td class="nf-t">{{ 'Hausverwaltung' if o.rolle != 'selbst gemietet' else 'Vermieter / Hausverwaltung' }}</td><td>{{ o.kontakt or '' }}{% if o.kontakt_telefon %} · ☎ {{ o.kontakt_telefon }}{% endif %}{% if o.kontakt_email %} · ✉ {{ o.kontakt_email }}{% endif %}</td></tr>{% endif %}
+      {% if o.kontakt or o.kontakt_telefon %}<tr><td class="nf-t">{{ 'Hausverwaltung' if o.rolle != 'selbst gemietet' else 'Vermieter / Hausverwaltung' }}</td><td>{{ o.kontakt or '' }}{% if o.kontakt_telefon %} · {{ '☎' | symbol }} {{ o.kontakt_telefon }}{% endif %}{% if o.kontakt_email %} · {{ '✉' | symbol }} {{ o.kontakt_email }}{% endif %}</td></tr>{% endif %}
       {% if o.hausmeister %}<tr><td class="nf-t">Hausmeister / Handwerker</td><td>{{ o.hausmeister }}</td></tr>{% endif %}
       {% if o.notdienst %}<tr><td class="nf-t">Notdienste</td><td>{{ o.notdienst }}</td></tr>{% endif %}
       {% if o.haupthahn %}<tr><td class="nf-t">Haupthahn Wasser</td><td>{{ o.haupthahn }}</td></tr>{% endif %}
@@ -118,7 +118,7 @@
       {% if o.gas_absperrung %}<tr><td class="nf-t">Gas / Heizung abstellen</td><td>{{ o.gas_absperrung }}</td></tr>{% endif %}
       {% if o.notfall_hinweis %}<tr><td class="nf-t">Hinweise</td><td><span class="pre">{{ o.notfall_hinweis }}</span></td></tr>{% endif %}
       {% for mv in x.mvs %}<tr><td class="nf-t">{{ 'Mieter' if o.rolle == 'vermietet' else 'Mietvertrag mit' }}</td>
-        <td>{{ mv.partei }}{% if mv.einheit %} ({{ mv.einheit }}){% endif %}{% if mv.telefon %} · ☎ {{ mv.telefon }}{% endif %}{% if kosten and mv._warm %} · {{ mv._warm | money }} warm{% endif %}{% if mv.kaution %} · Kaution {{ mv.kaution | money }}{% if mv.kaution_anlage %} ({{ mv.kaution_anlage }}){% endif %}{% endif %}</td></tr>{% endfor %}
+        <td>{{ mv.partei }}{% if mv.einheit %} ({{ mv.einheit }}){% endif %}{% if mv.telefon %} · {{ '☎' | symbol }} {{ mv.telefon }}{% endif %}{% if kosten and mv._warm %} · {{ mv._warm | money }} warm{% endif %}{% if mv.kaution %} · Kaution {{ mv.kaution | money }}{% if mv.kaution_anlage %} ({{ mv.kaution_anlage }}){% endif %}{% endif %}</td></tr>{% endfor %}
       {% for d in x.darlehen %}<tr><td class="nf-t">Darlehen</td>
         <td>{{ d.bank }}{% if d.darlehensnummer %} · Nr. {{ d.darlehensnummer }}{% endif %}{% if kosten and d._info %} · Restschuld ca. {{ d._info.rest_heute | money }}{% endif %}{% if d.zinsbindung_bis %} · Zinsbindung bis {{ d.zinsbindung_bis | date }}{% endif %}</td></tr>{% endfor %}
     </tbody>
@@ -137,7 +137,7 @@
       <tr><td><a href="{{ url_for('entity_detail', entity='fahrzeuge', rid=f.id) }}">{{ f.bezeichnung }}</a>{% if f.hersteller or f.modell %}<br><small>{{ [f.hersteller, f.modell] | select | join(' ') }}</small>{% endif %}</td>
         <td>{{ f.kennzeichen or '' }}{% if f.fin %}<br><small>FIN {{ f.fin }}</small>{% endif %}</td>
         <td>{{ names.personen.get(f.person_id, '') }}</td>
-        <td>{% for v in a.vers %}{{ v.anbieter or v.bezeichnung }}{% if v.vertragsnummer %} · Nr. {{ v.vertragsnummer }}{% endif %}{% if v.schadenhotline or v.hotline %} · ☎ {{ v.schadenhotline or v.hotline }}{% endif %}{{ '<br>' | safe if not loop.last }}{% else %}<span class="muted-text">keine verknüpft</span>{% endfor %}</td>
+        <td>{% for v in a.vers %}{{ v.anbieter or v.bezeichnung }}{% if v.vertragsnummer %} · Nr. {{ v.vertragsnummer }}{% endif %}{% if v.schadenhotline or v.hotline %} · {{ '☎' | symbol }} {{ v.schadenhotline or v.hotline }}{% endif %}{{ '<br>' | safe if not loop.last }}{% else %}<span class="muted-text">keine verknüpft</span>{% endfor %}</td>
         <td>{{ f.pannenhilfe or '' }}</td>
         <td>{% if f.zweitschluessel %}Schlüssel: {{ f.zweitschluessel }}{% endif %}{% if f.zweitschluessel and f.papiere %}<br>{% endif %}{% if f.papiere %}Brief: {{ f.papiere }}{% endif %}</td></tr>
     {% endfor %}</tbody>

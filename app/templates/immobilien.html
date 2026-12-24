@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_fristen.html" import fristen_liste with context %}
 {% block title %}Immobilien{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <h1>🏘 Immobilien <small class="count">{{ objekte|length }}</small></h1>
+  <h1>{{ '🏘' | symbol }} Immobilien <small class="count">{{ objekte|length }}</small></h1>
   <div class="actions">
     {% if perm('immo_kosten', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='immo_kosten') }}">+ Kosten</a>{% endif %}
     {% if perm('immobilien', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='immobilien') }}">+ Objekt</a>{% endif %}
@@ -30,7 +31,7 @@
       <strong>{{ names.immobilien[o.id] }}</strong>
       <span class="badge {{ 'ok' if o.rolle == 'vermietet' }}">{{ o.rolle }}</span>
     </div>
-    <small class="muted-text">{{ o.objektart or '' }}{% if o.adresse %} · {{ o.adresse }}{% endif %}{% if o.wohnflaeche %} · {{ o.wohnflaeche | replace('.', ',') }} m²{% endif %}</small>
+    <small class="muted-text">{{ [o.objektart, o.adresse] | select | join(' · ') }}{% if o.wohnflaeche %} · {{ o.wohnflaeche | replace('.', ',') }} m²{% endif %}</small>
     <dl class="immo-zahlen">
       {% if o._ein %}<div><dt>Miete rein</dt><dd class="pos">+ {{ o._ein | money }}</dd></div>{% endif %}
       {% if o._aus %}<div><dt>Miete raus</dt><dd class="neg">− {{ o._aus | money }}</dd></div>{% endif %}
@@ -44,14 +45,14 @@
 
 <div class="card immo-aktionen">
   {% for o in objekte if o.rolle != 'selbst gemietet' and o.status != 'ehemalig' %}
-  <a class="btn" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr - 1) }}">📊 Steuer {{ jahr - 1 }}: {{ names.immobilien[o.id] }}</a>
+  <a class="btn" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr - 1) }}">{{ '📊' | symbol }} Steuer {{ jahr - 1 }}: {{ names.immobilien[o.id] }}</a>
   {% for mv in o._mv if mv.status != 'beendet' and o.rolle == 'vermietet' %}
-  <a class="btn" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr - 1) }}">📑 Nebenkosten {{ jahr - 1 }}: {{ mv.partei }}</a>
+  <a class="btn" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr - 1) }}">{{ '📑' | symbol }} Nebenkosten {{ jahr - 1 }}: {{ mv.partei }}</a>
   {% endfor %}
   {% endfor %}
-  <a class="btn ghost" href="{{ url_for('entity_list', entity='immo_kosten') }}">🧾 Alle Kosten</a>
-  <a class="btn ghost" href="{{ url_for('entity_list', entity='nk_abrechnungen') }}">📑 Nebenkostenabrechnungen</a>
-  <a class="btn ghost" href="{{ url_for('entity_list', entity='zaehlerstaende') }}">📟 Zählerstände</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='immo_kosten') }}">{{ '🧾' | symbol }} Alle Kosten</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='nk_abrechnungen') }}">{{ '📑' | symbol }} Nebenkostenabrechnungen</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='zaehlerstaende') }}">{{ '📟' | symbol }} Zählerstände</a>
 </div>
 {% else %}
 <section class="card">
@@ -67,18 +68,9 @@
 {% endif %}
 
 <section class="card">
-  <h2>🗓 Fristen rund um die Immobilien <small class="count">{{ fristen|length }}</small></h2>
+  <h2>{{ '🗓' | symbol }} Fristen rund um die Immobilien <small class="count">{{ fristen|length }}</small></h2>
   {% if fristen %}
-  <table class="table caltable">
-    <tbody>{% for x in fristen %}
-      <tr class="{{ 'danger' if x.tage < 0 else ('warn' if x.tage <= 14) }}">
-        <td class="nowrap col-date">{{ x.datum | date }}</td>
-        <td><a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ x.titel }}</a>{% if x.hinweis %} <small class="muted-text">({{ x.hinweis }})</small>{% endif %}</td>
-        <td class="col-fz">{{ x.bezug }}</td>
-        <td class="num col-tage"><span class="badge">{{ 'überfällig' if x.tage < 0 else ('heute' if x.tage == 0 else x.tage ~ ' Tage') }}</span></td>
-      </tr>{% endfor %}
-    </tbody>
-  </table>
+  {{ fristen_liste(fristen) }}
   {% else %}<p class="muted-text">In den nächsten Wochen steht nichts an. 👍</p>{% endif %}
 </section>
 {% endblock %}

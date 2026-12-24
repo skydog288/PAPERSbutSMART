@@ -4,7 +4,7 @@
 
 {% if x.art == 'objekt' %}
 <div class="tiles small">
-  <div class="tile"><span>{{ {'selbst gemietet': '🔑 Mieter', 'vermietet': '🏠 Vermieter'}.get(x.rolle, '🏡 Eigentum') }}</span>{{ x.rolle }}</div>
+  <div class="tile"><span>{{ {'selbst gemietet': 'Mieter', 'vermietet': 'Vermieter'}.get(x.rolle, 'Eigentum') }}</span>{{ x.rolle }}</div>
   {% if x.ein %}<div class="tile pos"><span>{{ x.ein | money }}</span>Mieteinnahmen pro Monat<small>warm, laufende Mietverträge</small></div>{% endif %}
   {% if x.aus %}<div class="tile accent"><span>{{ x.aus | money }}</span>Miete pro Monat<small>warm, inkl. Vorauszahlungen</small></div>{% endif %}
   {% if x.raten %}<div class="tile"><span>{{ x.raten | money }}</span>Darlehensraten pro Monat</div>{% endif %}
@@ -14,14 +14,14 @@
 </div>
 <div class="card immo-aktionen">
   {% if x.rolle != 'selbst gemietet' %}
-  <a class="btn" href="{{ url_for('immobilien_jahr', oid=row.id) }}">📊 Jahresübersicht für die Steuer</a>
+  <a class="btn" href="{{ url_for('immobilien_jahr', oid=row.id) }}">{{ '📊' | symbol }} Jahresübersicht für die Steuer</a>
   {% else %}
-  <a class="btn" href="{{ url_for('immobilien_jahr', oid=row.id) }}">📊 Steuer: haushaltsnahe Dienstleistungen</a>
-  <a class="btn" href="{{ url_for('entity_list', entity='nk_abrechnungen') }}">📑 Nebenkostenabrechnungen</a>
+  <a class="btn" href="{{ url_for('immobilien_jahr', oid=row.id) }}">{{ '📊' | symbol }} Steuer: haushaltsnahe Dienstleistungen</a>
+  <a class="btn" href="{{ url_for('entity_list', entity='nk_abrechnungen') }}">{{ '📑' | symbol }} Nebenkostenabrechnungen</a>
   {% endif %}
   {% if x.rolle == 'vermietet' %}
-  <a class="btn" href="{{ url_for('immobilien_mieteingaenge') }}">💶 Mieteingänge</a>
-  {% for mv in x.mvs %}<a class="btn" href="{{ url_for('immobilien_abrechnung', mid=mv.id) }}">📑 Nebenkostenabrechnung {{ mv.partei }}</a>{% endfor %}
+  <a class="btn" href="{{ url_for('immobilien_mieteingaenge') }}">{{ '💶' | symbol }} Mieteingänge</a>
+  {% for mv in x.mvs %}<a class="btn" href="{{ url_for('immobilien_abrechnung', mid=mv.id) }}">{{ '📑' | symbol }} Nebenkostenabrechnung {{ mv.partei }}</a>{% endfor %}
   {% endif %}
   {% if darf %}
   <a class="btn ghost" href="{{ url_for('entity_edit', entity='mietverhaeltnisse', immobilie_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Mietvertrag</a>
@@ -49,7 +49,7 @@
 
 {% if x.einnahme %}
 <section class="card">
-  <div class="pagehead slim"><h2>💶 Mieteingänge der letzten 12 Monate</h2>
+  <div class="pagehead slim"><h2>{{ '💶' | symbol }} Mieteingänge der letzten 12 Monate</h2>
     <a class="btn small" href="{{ url_for('immobilien_mieteingaenge') }}">Alle Mieteingänge</a></div>
   <div class="mietstreifen">
     {% for m in x.monate %}
@@ -74,7 +74,7 @@
 
 <div class="card immo-aktionen">
   {% if x.einnahme %}
-  <a class="btn primary" href="{{ url_for('immobilien_abrechnung', mid=row.id, jahr=x.vorjahr) }}">📑 Nebenkostenabrechnung {{ x.vorjahr }} erstellen</a>
+  <a class="btn primary" href="{{ url_for('immobilien_abrechnung', mid=row.id, jahr=x.vorjahr) }}">{{ '📑' | symbol }} Nebenkostenabrechnung {{ x.vorjahr }} erstellen</a>
   {% elif darf %}
   <a class="btn" href="{{ url_for('entity_edit', entity='nk_abrechnungen', immobilie_id=row.immobilie_id, mietverhaeltnis_id=row.id, art='erhalten (ich bin Mieter)', jahr=x.vorjahr, bezeichnung='Nebenkosten ' ~ x.vorjahr, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ erhaltene Nebenkostenabrechnung</a>
   {% endif %}
@@ -83,7 +83,7 @@
   {% endif %}
   {% if darf and row.status != 'beendet' %}
   <details class="erhoehung">
-    <summary class="btn ghost">📈 Mieterhöhung erfassen</summary>
+    <summary class="btn ghost">{{ '📈' | symbol }} Mieterhöhung erfassen</summary>
     <form class="filterbar" method="post" action="{{ url_for('immobilien_erhoehung', mid=row.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label class="mini">Neue Kaltmiete (€)<input name="kaltmiete" inputmode="decimal" required placeholder="{{ (row.kaltmiete or '') | replace('.', ',') }}"></label>
