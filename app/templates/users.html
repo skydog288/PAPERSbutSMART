@@ -13,15 +13,16 @@
     <td class="rtext">{{ u.rechte_text }} <a class="btn small ghost" href="{{ url_for('user_edit', uid=u.id) }}">Ändern</a></td>
     <td>{{ u.person or '–' }}</td>
     <td>{% if u.totp_enabled %}<span class="badge ok">aktiv</span>
-      <form method="post" action="{{ url_for('user_action', uid=u.id, action='2fa_reset') }}" class="inline" data-confirm="Zwei-Faktor-Anmeldung für {{ u.username }} zurücksetzen? (z. B. bei Handyverlust)">
-        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Zurücksetzen</button></form>
+      {% if u.id != session.uid %}<form method="post" action="{{ url_for('user_action', uid=u.id, action='2fa_reset') }}" class="inline" data-confirm="Zwei-Faktor-Anmeldung für {{ u.username }} zurücksetzen? (z. B. bei Handyverlust)">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Zurücksetzen</button></form>{% endif %}
       {% else %}<span class="muted-text">–</span>{% endif %}</td>
     <td>
+      {% if u.id == session.uid %}<a href="{{ url_for('account') }}">unter „Mein Konto“</a>{% else %}
       <form method="post" action="{{ url_for('user_action', uid=u.id, action='passwort') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="password" name="password" placeholder="neues Passwort" minlength="8" autocomplete="new-password" required>
         <button class="btn small">Setzen</button>
-      </form>
+      </form>{% endif %}
     </td>
     <td>
       <form method="post" action="{{ url_for('user_action', uid=u.id, action='loeschen') }}" data-confirm="Benutzer {{ u.username }} löschen?">

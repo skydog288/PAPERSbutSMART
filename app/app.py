@@ -30,7 +30,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.14.0"
+APP_VERSION = "1.14.1"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -472,7 +472,7 @@ def init_db():
     ucols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
     for col, typ in (("totp_secret", "TEXT"), ("totp_enabled", "INTEGER DEFAULT 0"), ("totp_last", "INTEGER"),
                      ("recovery", "TEXT"), ("rechte", "TEXT"), ("person_id", "INTEGER"),
-                     ("email", "TEXT"), ("benachrichtigung", "TEXT")):
+                     ("email", "TEXT"), ("benachrichtigung", "TEXT"), ("ics_salz", "TEXT")):
         if col not in ucols:
             db.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
     db.execute("""CREATE TABLE IF NOT EXISTS belege (
@@ -544,6 +544,7 @@ def init_db():
                               (txt.strip(), "Girokonto", "aktiv", sicht or "gemeinsam", owner, now, now)).lastrowid,)
         db.execute("UPDATE vertraege SET konto_id=?, konto='' WHERE id=?", (kid[0], vid))
     db.execute("CREATE TABLE IF NOT EXISTS portal_settings (key TEXT PRIMARY KEY, value TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS abgemeldet (sid TEXT PRIMARY KEY, ts REAL NOT NULL)")
     # Prüfwert: Beim Wiederherstellen lässt sich so erkennen, ob Schlüssel und Datenbank zusammengehören
     db.execute("INSERT OR IGNORE INTO portal_settings (key, value) VALUES ('schluessel_probe', ?)",
                (encrypt("ok"),))
@@ -869,10 +870,32 @@ app.jinja_env.globals.update(csrf_token=csrf_token, ENTITIES=ENTITIES, ROLES=ROL
                              BRAND_THEME=BRAND_THEME if BRAND_THEME in ("dark", "light", "auto") else "auto")
 
 
+MAX_BYTES_OHNE_ANMELDUNG = 256 * 1024  # reicht für Anmeldung und „Passwort vergessen“
+
+
+def sitzung_gueltig():
+    """Angemeldet, nicht abgemeldet und das Passwort ist noch dasselbe."""
+    if "user" not in session:
+        return False
+    pwv = user_rights()["pwv"]
+    if pwv is None or session.get("pwv", pwv) != pwv:
+        return False
+    return not (session.get("sid") and get_db().execute("SELECT 1 FROM abgemeldet WHERE sid=?",
+                                                        (session["sid"],)).fetchone())
+
+
 @app.before_request
 def check_csrf():
     if request.method == "POST" and not request.path.startswith("/api/"):  # API: eigener Token
+        # Erst die Anmeldung prüfen, dann den Inhalt annehmen: Sonst könnte jeder Fremde den Speicher füllen
+        angemeldet = sitzung_gueltig()
+        if not angemeldet:
+            request.max_content_length = MAX_BYTES_OHNE_ANMELDUNG
         if request.endpoint == "backup_wiederherstellen":  # Komplett-Backups mit Fotos sind groß
+            if not angemeldet:
+                return redirect(url_for("login"))
+            if not user_rights()["admin"] or (REQUIRE_2FA and not session.get("totp_ok")):
+                abort(403)
             request.max_content_length = WIEDERHERSTELLEN_MAX_MB * 1024 * 1024
         token = request.form.get("csrf") or request.headers.get("X-CSRF")
         if not token or token != session.get("csrf"):
@@ -894,9 +917,10 @@ PERM_LABELS = {"core": "Haushalt (Haushaltsmitglieder)", "konten": "Konten & Kar
 
 def _rights_from_row(row):
     if row is None:
-        return dict(admin=False, mods={}, person_id=None, pwv=None)
+        return dict(admin=False, mods={}, person_id=None, pwv=None, totp=False)
     if row["role"] == "admin":
-        return dict(admin=True, mods={m: 2 for m in MODULES}, person_id=row["person_id"], pwv=_pw_version(row))
+        return dict(admin=True, mods={m: 2 for m in MODULES}, person_id=row["person_id"], pwv=_pw_version(row),
+                    totp=bool(row["totp_enabled"]))
     if row["rechte"]:
         try:
             raw = json.loads(row["rechte"])
@@ -906,7 +930,8 @@ def _rights_from_row(row):
     else:  # Benutzer aus Versionen vor 3.2: bisherige Rolle gilt für alle Module
         lvl = 2 if row["role"] == "editor" else 1
         mods = {m: lvl for m in MODULES}
-    return dict(admin=False, mods=mods, person_id=row["person_id"], pwv=_pw_version(row))
+    return dict(admin=False, mods=mods, person_id=row["person_id"], pwv=_pw_version(row),
+                totp=bool(row["totp_enabled"]))
 
 
 def user_rights():
@@ -970,6 +995,11 @@ def login_required(min_role="viewer"):
             pwv = user_rights()["pwv"]
             if "pwv" not in session and pwv:  # Sitzung aus älterer Version: einmalig übernehmen
                 session["pwv"] = pwv
+            if "sid" not in session:  # Sitzung aus älterer Version: Kennung zum Abmelden nachtragen
+                session["sid"] = secrets.token_hex(16)
+            if pwv == session.get("pwv") and not sitzung_gueltig():  # in diesem Browser schon abgemeldet
+                session.clear()
+                return redirect(url_for("login", next=request.path))
             if pwv is None or session.get("pwv") != pwv:  # Benutzer gelöscht oder Passwort geändert
                 session.clear()
                 flash("Bitte erneut anmelden – das Passwort wurde geändert oder der Zugang entfernt.", "error")
@@ -978,6 +1008,10 @@ def login_required(min_role="viewer"):
                 abort(403)
             if REQUIRE_2FA and not session.get("totp_ok") and request.endpoint not in ("account", "totp_start",
                                                                                          "totp_confirm"):
+                if user_rights()["totp"]:  # auf einem anderen Gerät eingerichtet: hier mit Code neu anmelden
+                    session.clear()
+                    flash("Bitte mit dem Code aus deiner Authenticator-App neu anmelden.", "info")
+                    return redirect(url_for("login", next=request.path))
                 flash("Bitte zuerst die Zwei-Faktor-Anmeldung einrichten – sie ist für alle Benutzer vorgeschrieben.",
                       "error")
                 return redirect(url_for("account"))
@@ -1016,7 +1050,9 @@ def load_all(entity):
 
 
 def build_context():
-    """Lädt alle Tabellen einmal und berechnet Querverweise (für Haushaltsgrößen ideal)."""
+    """Lädt alle Tabellen einmal und berechnet Querverweise (für Haushaltsgrößen ideal).
+    data enthält nur Bereiche mit Leserecht. names und by_id kennen auch die übrigen, damit verknüpfte Einträge ihren
+    Namen zeigen – daraus nie Beträge oder andere Angaben anzeigen, ohne das Recht zu prüfen."""
     data = {e: load_all(e) for e in ENTITIES}
     belege = {}
     for b in get_db().execute("SELECT entity, entity_id, COUNT(*) FROM belege GROUP BY entity, entity_id"):
@@ -1041,6 +1077,8 @@ def build_context():
     for e in data.get("einkommen", []):
         e["_monat"] = einkommen_monat(e)
         e["_brutto"] = einkommen_monat(e, "brutto_monat")
+    # Ab hier nur noch Bereiche, die der Benutzer sehen darf: Sonst stünden z. B. Gehälter als Summe beim Konto
+    data = {e: rows if entity_level(e) >= 1 else [] for e, rows in data.items()}
     for k in data.get("konten", []):
         ein = [e for e in data.get("einkommen", []) if e.get("konto_id") == k["id"] and e["_monat"]]
         k["_ein"], k["_ein_monat"] = ein, sum(e["_monat"] for e in ein)
@@ -1340,7 +1378,7 @@ def _finish_login(row, nxt, totp_ok):
     session.clear()
     session.permanent = True
     session.update(user=row["username"], role=row["role"], uid=row["id"], csrf=secrets.token_hex(16),
-                   totp_ok=totp_ok, pwv=_pw_version(row))
+                   totp_ok=totp_ok, pwv=_pw_version(row), sid=secrets.token_hex(16))
     audit("Login" + (" (2FA)" if totp_ok else ""))
     return redirect(intern(nxt) or url_for("dashboard"))
 
@@ -1427,15 +1465,19 @@ def login_2fa():
 @app.route("/konto/2fa/start", methods=["POST"])
 @login_required()
 def totp_start():
+    row = get_db().execute("SELECT * FROM users WHERE id=?", (session["uid"],)).fetchone()
+    if not check_password_hash(row["password"], request.form.get("password", "")):
+        flash("Passwort ist falsch.", "error")
+        return redirect(url_for("account") + "#zwei-faktor")
     secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
-    session["totp_setup"] = secret
+    session["totp_neu"] = secret  # steht nur nach richtigem Passwort hier; das bisherige Handy gilt bis zum Bestätigen
     return redirect(url_for("account") + "#zwei-faktor")
 
 
 @app.route("/konto/2fa/bestaetigen", methods=["POST"])
 @login_required()
 def totp_confirm():
-    secret = session.get("totp_setup")
+    secret = session.get("totp_neu")
     if not secret:
         return redirect(url_for("account"))
     c = totp_check(secret, request.form.get("code", ""))
@@ -1447,7 +1489,7 @@ def totp_confirm():
     db.execute("UPDATE users SET totp_secret=?, totp_enabled=1, totp_last=?, recovery=? WHERE id=?",
                (encrypt(secret), c, hashes, session["uid"]))
     db.commit()
-    session.pop("totp_setup", None)
+    session.pop("totp_neu", None)
     session["totp_ok"] = True
     audit("2FA aktiviert")
     return render_template("account.html", recovery_codes=codes, totp_enabled=True)
@@ -1483,6 +1525,12 @@ def totp_manage(action):
 def logout():
     if session.get("user"):
         audit("Logout")
+        if session.get("sid"):  # auch eine vorher kopierte Anmeldung gilt danach nicht mehr
+            db, jetzt = get_db(), time.time()
+            db.execute("DELETE FROM abgemeldet WHERE ts < ?",
+                       (jetzt - app.config["PERMANENT_SESSION_LIFETIME"].total_seconds() - 3600,))
+            db.execute("INSERT OR IGNORE INTO abgemeldet (sid, ts) VALUES (?, ?)", (session["sid"], jetzt))
+            db.commit()
     session.clear()
     return redirect(url_for("login"))
 
@@ -1865,6 +1913,8 @@ def entity_list(entity):
         if sort in fm and fm[sort]["type"] in ("money", "number", "int"):
             f = to_float(r.get(sort))
             return (f is None, f or 0)
+        if sort not in fm and not sort.startswith("_"):  # z. B. Zeitpunkt des Anlegens
+            return (False, str(r.get(sort) or ""))
         return (False, str(cell_value(entity, r, sort, ctx)).lower())
     rows = sorted(rows, key=sortkey, reverse=desc)
     fm = field_map(entity)
@@ -2266,7 +2316,9 @@ def require_module(mod):
 
 def user_ics_token(uid):
     """Geheimer Teil des persönlichen Abo-Links. Ändert sich, wenn ics.token im Volume gelöscht wird."""
-    return hmac.new(ICS_TOKEN.encode(), f"user-{uid}".encode(), hashlib.sha256).hexdigest()[:32]
+    row = get_db().execute("SELECT ics_salz FROM users WHERE id=?", (uid,)).fetchone()
+    salz = f"-{row[0]}" if row and row[0] else ""  # erst nach „Neuen Link erzeugen“ gesetzt, alte Links gelten weiter
+    return hmac.new(ICS_TOKEN.encode(), f"user-{uid}{salz}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
 def user_ics_url(uid):
@@ -2294,9 +2346,20 @@ def calendar():
                            ics_url=user_ics_url(session["uid"]))
 
 
+@app.route("/kalender/neuer-link", methods=["POST"])
+@login_required()
+def calendar_new_link():
+    db = get_db()
+    db.execute("UPDATE users SET ics_salz=? WHERE id=?", (secrets.token_hex(8), session["uid"]))
+    db.commit()
+    audit("Kalender-Link erneuert")
+    flash("Neuer Kalender-Link erzeugt. Der alte gilt nicht mehr – bitte das Abo auf deinen Geräten neu einrichten.", "ok")
+    return redirect(url_for("calendar") + "#abo")
+
+
 @app.route("/kalender/<int:uid>.ics")
 def calendar_ics(uid):
-    if not hmac.compare_digest(request.args.get("token", ""), user_ics_token(uid)):
+    if not hmac.compare_digest(request.args.get("token", "").encode(), user_ics_token(uid).encode()):
         abort(403)
     row = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     if not row:
@@ -2753,8 +2816,14 @@ def paperless_thumb(doc_id):
         return app.send_static_file("doc.svg")
     with resp:
         data = resp.read()
-        ctype = resp.headers.get("Content-Type", "image/webp")
+        ctype = resp.headers.get("Content-Type", "image/webp").split(";")[0].strip().lower()
+    if ctype not in PAPERLESS_ANZEIGEN or not ctype.startswith("image/"):
+        return app.send_static_file("doc.svg")
     return Response(data, mimetype=ctype, headers={"Cache-Control": "private, max-age=3600"})
+
+
+# Nur diese Dateiarten zeigt der Browser direkt an
+PAPERLESS_ANZEIGEN = {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "text/plain"}
 
 
 @app.route("/paperless/<int:doc_id>/datei")
@@ -2768,10 +2837,14 @@ def paperless_download(doc_id):
         return redirect(request.referrer or url_for("dashboard"))
     with resp:
         data = resp.read()
-        ctype = resp.headers.get("Content-Type", "application/pdf")
+        ctype = resp.headers.get("Content-Type", "application/pdf").split(";")[0].strip().lower()
         disp = resp.headers.get("Content-Disposition", f"inline; filename=dokument_{doc_id}.pdf")
-    disp = disp.replace("attachment", "inline", 1)
     audit("Beleg geöffnet", detail=f"Paperless #{doc_id}")
+    dateiname = disp.partition(";")[2]
+    if ctype not in PAPERLESS_ANZEIGEN:  # z. B. Webseiten: könnten im Portal Befehle ausführen -> nur herunterladen
+        return Response(data, mimetype="application/octet-stream",
+                        headers={"Content-Disposition": f"attachment;{dateiname}".rstrip(";")})
+    disp = f"inline;{dateiname}".rstrip(";")
     return Response(data, mimetype=ctype, headers={"Content-Disposition": disp,
                                                    "Content-Security-Policy": "frame-ancestors 'none'"})
 
@@ -3444,6 +3517,10 @@ def user_action(uid, action):
             db.commit()
             audit("Benutzer gelöscht", detail=row["username"])
             flash("Benutzer gelöscht.", "ok")
+    elif action in ("2fa_reset", "passwort") and uid == session.get("uid"):
+        # Für sich selbst nur unter „Mein Konto“ – dort wird das aktuelle Passwort verlangt
+        flash("Eigenes Passwort und eigene Zwei-Faktor-Anmeldung bitte hier ändern.", "info")
+        return redirect(url_for("account"))
     elif action == "2fa_reset":
         db.execute("UPDATE users SET totp_enabled=0, totp_secret=NULL, recovery=NULL WHERE id=?", (uid,))
         db.commit()
@@ -3456,8 +3533,6 @@ def user_action(uid, action):
         else:
             db.execute("UPDATE users SET password=? WHERE id=?", (generate_password_hash(p), uid))
             db.commit()
-            if uid == session.get("uid"):  # eigenes Passwort über die Benutzerliste: hier angemeldet bleiben
-                session["pwv"] = _pw_version(db.execute("SELECT password FROM users WHERE id=?", (uid,)).fetchone())
             audit("Passwort zurückgesetzt", detail=row["username"])
             flash(f"Passwort für {row['username']} gesetzt.", "ok")
     return redirect(url_for("users"))
@@ -3483,7 +3558,7 @@ def account():
             audit("Eigenes Passwort geändert")
             flash("Passwort geändert.", "ok")
     row = get_db().execute("SELECT * FROM users WHERE id=?", (session["uid"],)).fetchone()
-    setup = session.get("totp_setup") if not row["totp_enabled"] else None
+    setup = session.get("totp_neu")
     qr = uri = None
     if setup:
         label = urllib.parse.quote(f"{BRAND_NAME}:{row['username']}")

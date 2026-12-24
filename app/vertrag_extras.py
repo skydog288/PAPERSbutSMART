@@ -114,7 +114,8 @@ def register(portal):
         calc = P.contract_dates({**v, "status": "aktiv"})
         ich = db.execute("SELECT person_id FROM users WHERE id=?", (session["uid"],)).fetchone()
         person = db.execute("SELECT * FROM personen WHERE id=?", (v.get("person_id") or ich[0],)).fetchone()
-        person = dict(person) if person else {}
+        # Name und Adresse nur mit Recht für „Haushalt“ – die eigenen immer
+        person = dict(person) if person and (P.entity_level("personen") >= 1 or person["id"] == ich[0]) else {}
         name = " ".join(x for x in (person.get("vorname"), person.get("nachname")) if x)
         zum = calc["ende"].isoformat() if calc["ende"] else ""
         w = dict(name=name, absender=person.get("adresse") or "", empfaenger=v.get("anbieter") or "",

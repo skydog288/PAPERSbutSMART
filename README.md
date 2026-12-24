@@ -201,7 +201,7 @@ Unter **🗓 Fristenkalender** hat jeder Benutzer einen **persönlichen Abo-Link
 
 > **Wichtig:** Wählst du am Mac als Ort „iCloud“, ruft **Apple** den Link ab statt deines Geräts. Dann müsste das Portal aus dem Internet erreichbar sein. Abonnierst du direkt auf jedem Gerät, reicht das Heimnetz bzw. ein VPN.
 >
-> Der Link enthält einen geheimen Schlüssel. Wer ihn hat, sieht Termine und Vertragsnamen, aber keine Kosten. Neue Links für alle: Datei `ics.token` im Volume löschen und Container neu starten.
+> Der Link enthält einen geheimen Schlüssel. Wer ihn hat, sieht Termine und Vertragsnamen, aber keine Kosten. Mit *Neuen Link erzeugen* bekommst du einen neuen, der alte gilt dann nicht mehr. Neue Links für alle: Datei `ics.token` im Volume löschen und Container neu starten.
 
 ## Als App auf dem Handy
 - **iPhone:** Portal in Safari öffnen → *Teilen → Zum Home-Bildschirm*. Es startet dann mit eigenem Symbol und ohne Browserleiste.
@@ -354,8 +354,8 @@ Im Portal stehen Vertragsdaten und Kosten. Empfehlung:
   ```
 
 ## Weitere Funktionen
-- **Zwei-Faktor-Anmeldung** mit jeder Authenticator-App und 10 Wiederherstellungscodes.
-- **Rechte pro Modul:** *kein Zugriff*, *lesen* oder *bearbeiten*, dazu Administrator.
+- **Zwei-Faktor-Anmeldung** mit jeder Authenticator-App und 10 Wiederherstellungscodes. Zum Einrichten ist das Passwort nötig, auch für ein neues Handy (*Mein Konto → Neues Handy einrichten*). Ist das alte Handy weg, hilft ein Wiederherstellungscode oder der Administrator unter *Benutzer & Rechte*.
+- **Rechte pro Modul:** *kein Zugriff*, *lesen* oder *bearbeiten*, dazu Administrator. Summen aus Bereichen ohne Recht (z. B. das Gehalt beim Konto) erscheinen nicht. Nur der **Name** eines verknüpften Eintrags bleibt lesbar, z. B. das Konto bei einem Vertrag. Ganz verbergen lässt er sich mit „nur für mich“.
 - **Module ein/aus** unter *🧩 Module*. Die Daten bleiben dabei erhalten.
 - **Protokoll** jeder Änderung, Anmeldung und jedes Exports.
 - **CSV-Export/-Import** für Excel.

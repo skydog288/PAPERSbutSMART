@@ -168,7 +168,7 @@ def anreichern(ctx):
     heute = P.TODAY()
     personen = by_id.get("personen", {})
     vertraege = by_id.get("vertraege", {})
-    for p in data.get("personen", []):
+    for p in personen.values():  # auch ohne Recht für „Haushalt“: der Rentenbeginn gehört zur Vorsorge
         geb = P.parse_date(p.get("geburtsdatum"))
         p["_rentenbeginn"] = rentenbeginn(geb) if geb else None
     for r in data.get("vorsorge", []):

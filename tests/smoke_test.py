@@ -1485,6 +1485,150 @@ check(f"{portal.haushaltsbuch.MONATE[_fern.month - 1]} {_fern.year}" in _kal, "�
 check(all(" style=" not in c.get(u).get_data(as_text=True) for u in ("/", "/kalender", "/e/vertraege", "/kfz")),
       "Keine Formatangaben direkt in den Seiten")
 
+print("Neu in 1.14.1: Rechte bei Summen, Abmelden, 2FA mit Passwort, Kalender-Link, Uploads")
+portal.FAILED.clear()
+_pid = nr(post(c, T, "/e/personen/neu", dict(vorname="Rechtetest", adresse="Geheimweg 7")))
+_kid = nr(post(c, T, "/e/konten/neu", dict(bezeichnung="KontoRechte", person_id=_pid, status="aktiv")))
+nr(post(c, T, "/e/einkommen/neu", dict(bezeichnung="JobRechte", arbeitgeber="FirmaRechte", person_id=_pid, konto_id=_kid,
+                                      netto_monat="4321", gehaelter="12", status="aktiv")))
+_vid = nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="VertragRechte", person_id=_pid, konto_id=_kid, beitrag="77,77")))
+
+
+def mit_recht(name, **rechte):
+    post(c, T, "/benutzer", dict(username=name, password="partner12345", **{f"r_{k}": v for k, v in rechte.items()}))
+    return login(name, "partner12345")
+
+
+def seite(client, url):
+    return client.get(url).get_data(as_text=True)
+
+
+_s = seite(mit_recht("nurhaushalt", core="lesen")[0], "/e/personen")
+check("Rechtetest" in _s and not any(x in _s for x in ("4.321", "KontoRechte", "VertragRechte")),
+      "Nur „Haushalt“: keine Einnahmen, Konten und Verträge bei den Personen")
+_k = mit_recht("nurkonten", konten="lesen")[0]
+_s = seite(_k, "/e/konten") + seite(_k, f"/e/konten/{_kid}")
+check("KontoRechte" in _s and not any(x in _s for x in ("4.321", "77,77", "FirmaRechte", "VertragRechte")),
+      "Nur „Konten“: weder Gehalt noch Abbuchungen beim Konto")
+_s = seite(c, "/e/personen") + seite(c, f"/e/konten/{_kid}")
+check(all(x in _s for x in ("4.321", "77,77", "VertragRechte")), "… mit allen Rechten sind sie da")
+_v, _TV = mit_recht("nurvertraege", vertraege="bearbeiten")
+check("Geheimweg" not in seite(_v, f"/vertrag/{_vid}/kuendigung")
+      and "Geheimweg" in seite(c, f"/vertrag/{_vid}/kuendigung"), "Kündigung: Adresse nur mit Recht für „Haushalt“")
+_fz = nr(post(c, T, "/e/fahrzeuge/neu", dict(bezeichnung="AutoRechte", status="aktiv")))
+_d = db()
+_d.execute("UPDATE vertraege SET fahrzeug_id=? WHERE id=?", (_fz, _vid))
+_d.commit()
+check(_v.get("/e/vertraege").status_code == 200 and _v.get("/").status_code == 200,
+      "Vertrag zu einem Fahrzeug ohne KFZ-Recht: Seiten gehen weiter")
+for _m in portal.PERM_MODULES:
+    _x = mit_recht(f"nur-{_m}", **{_m: "lesen"})[0]
+    _st = [(u, _x.get(u).status_code) for u in ["/", "/kalender", "/suche?q=Rechte", "/notfallordner", "/versicherungen",
+                                               "/immobilien", "/kfz", "/rechnungen", "/altersvorsorge", "/haushaltsbuch"]
+           + [f"/e/{e}" for e in portal.ENTITIES]]
+    check(all(s in (200, 403) for _u, s in _st), f"Nur Recht „{_m}“: keine Seite stürzt ab "
+          f"{[x for x in _st if x[1] not in (200, 403)] or ''}")
+
+# Abmelden beendet auch eine kopierte Anmeldung, andere Geräte bleiben angemeldet
+_a, _Ta = login("nurkonten", "partner12345")
+_kopie = portal.app.test_client()
+_kopie.set_cookie("session", _a.get_cookie("session").value)
+check(_kopie.get("/konto").status_code == 200, "Kopierte Anmeldung gilt vor dem Abmelden")
+post(_a, _Ta, "/logout", {})
+check(_kopie.get("/konto").status_code == 302, "… und nach dem Abmelden nicht mehr")
+check(_k.get("/konto").status_code == 200, "… das andere Gerät bleibt angemeldet")
+
+
+# Zwei-Faktor-Anmeldung nur mit Passwort einrichten oder ersetzen
+def geheim(name):
+    return db().execute("SELECT totp_secret FROM users WHERE username=?", (name,)).fetchone()[0]
+
+
+def einrichten(pw):
+    post(_v, _TV, "/konto/2fa/start", dict(password=pw))
+    with _v.session_transaction() as s_:
+        neu = s_.get("totp_neu")
+    if neu:
+        post(_v, _TV, "/konto/2fa/bestaetigen", dict(code=portal._hotp(neu, int(portal.time.time() // 30))))
+
+
+einrichten("falsch")
+check(not geheim("nurvertraege"), "2FA: Einrichten nur mit richtigem Passwort")
+einrichten("partner12345")
+_erst = geheim("nurvertraege")
+check(_erst and "Neues Handy einrichten" in seite(_v, "/konto"), "… mit Passwort klappt es")
+einrichten("falsch")
+check(geheim("nurvertraege") == _erst, "2FA: Handy wechseln nicht ohne Passwort")
+einrichten("partner12345")
+check(geheim("nurvertraege") != _erst, "… mit Passwort schon")
+_admin = db().execute("SELECT id, password FROM users WHERE username='admin'").fetchone()
+post(c, T, f"/benutzer/{_admin[0]}/passwort", dict(password="ohnealtes123"))
+check(db().execute("SELECT password FROM users WHERE id=?", (_admin[0],)).fetchone()[0] == _admin[1],
+      "Eigenes Passwort lässt sich nicht über die Benutzerliste ohne das alte ändern")
+_d = db()
+_d.execute("UPDATE users SET totp_enabled=1, totp_secret=? WHERE username='nurkonten'", (portal.encrypt("JBSWY3DPEHPK3PXP"),))
+_d.commit()
+portal.REQUIRE_2FA = True
+check("/login" in _k.get("/").headers["Location"], "2FA Pflicht: auf anderem Gerät eingerichtet heißt neu anmelden")
+portal.REQUIRE_2FA = False
+
+# Kalender-Link einzeln erneuern
+_links = [re.search(r"/kalender/\d+\.ics\?token=[0-9a-f]+", seite(x, "/kalender")).group(0) for x in (c, _v)]
+post(_v, _TV, "/kalender/neuer-link", {})
+_neu = re.search(r"/kalender/\d+\.ics\?token=[0-9a-f]+", seite(_v, "/kalender")).group(0)
+_anon = portal.app.test_client()
+check([_anon.get(u).status_code for u in (_links[1], _neu, _links[0])] == [403, 200, 200],
+      "Kalender-Link: alter ungültig, neuer geht, andere Benutzer unberührt")
+
+# Große Uploads nur nach der Anmeldung
+
+
+class Strom(io.BytesIO):
+    def close(self):  # offen lassen, um danach zu zählen
+        pass
+
+
+def hochladen(client, url, csrf=""):
+    inhalt = (f'--g\r\nContent-Disposition: form-data; name="csrf"\r\n\r\n{csrf}\r\n--g\r\nContent-Disposition: form-data; '
+              'name="datei"; filename="a.zip"\r\n\r\n').encode() + b"x" * 3_000_000 + b"\r\n--g--\r\n"
+    strom = Strom(inhalt)
+    r = client.post(url, input_stream=strom, content_length=len(inhalt),
+                    content_type="multipart/form-data; boundary=g")
+    return r.status_code, strom.tell()  # so viel hat das Portal angenommen
+
+
+_erg = [hochladen(portal.app.test_client(), "/backup/wiederherstellen"), hochladen(_v, "/backup/wiederherstellen", _TV),
+        hochladen(portal.app.test_client(), "/login")]
+check([s for s, _ in _erg] == [302, 403, 413] and all(n < 300_000 for _, n in _erg),
+      f"Große Dateien ohne Anmeldung bzw. Recht werden nicht angenommen ({_erg})")
+_erg = hochladen(c, "/backup/wiederherstellen", T)
+check(_erg[0] == 302 and _erg[1] > 2_900_000, f"… vom Administrator schon ({_erg})")
+
+
+# Paperless: nur PDF und Bilder direkt anzeigen
+class Antwort(io.BytesIO):
+    headers = {}
+
+
+def pl_datei(typ, url="datei"):
+    a = Antwort(b"<script>1</script>")
+    a.headers = {"Content-Type": typ, "Content-Disposition": 'attachment; filename="a.x"'}
+    portal.paperless_request = lambda *_a, **_k: a
+    return c.get(f"/paperless/5/{url}")
+
+
+_orig = portal.paperless_request, portal._check_linked
+portal._check_linked = lambda _i: None
+_r = pl_datei("text/html; charset=utf-8")
+check(_r.headers["Content-Disposition"].startswith("attachment") and "html" not in _r.headers["Content-Type"]
+      and "script-src 'self'" in _r.headers["Content-Security-Policy"], "Paperless: Webseiten nur als Download")
+check(pl_datei("image/svg+xml").headers["Content-Disposition"].startswith("attachment"), "… ebenso SVG")
+_r = pl_datei("application/pdf")
+check(_r.headers["Content-Disposition"] == 'inline; filename="a.x"' and _r.headers["Content-Type"] == "application/pdf",
+      "… PDF weiter direkt im Browser")
+check(b"<script>" not in pl_datei("text/html", "vorschau").data, "… Vorschau nur als Bild")
+portal.paperless_request, portal._check_linked = _orig
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} Prüfung(en) fehlgeschlagen:\n - " + "\n - ".join(FEHLER))

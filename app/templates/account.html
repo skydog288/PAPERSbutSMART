@@ -17,7 +17,7 @@
 <div class="grid2 abstand">
 <section class="card" id="zwei-faktor">
   <h2>{{ '🔐' | symbol }} Zwei-Faktor-Anmeldung</h2>
-  {% if totp_enabled %}
+  {% if totp_enabled and not setup %}
     <p><span class="badge ok">aktiv</span> Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt.</p>
     <p class="help">Verbleibende Wiederherstellungscodes: <strong>{{ recovery_left }}</strong></p>
     <form class="form narrow" method="post" action="{{ url_for('totp_manage', action='codes') }}">
@@ -25,10 +25,12 @@
       <label><span>Passwort zur Bestätigung</span><input type="password" name="password" required autocomplete="current-password"></label>
       <div class="formactions">
         <button class="btn">Neue Wiederherstellungscodes</button>
+        <button class="btn" formaction="{{ url_for('totp_start') }}">Neues Handy einrichten</button>
         {% if not require_2fa %}<button class="btn danger" formaction="{{ url_for('totp_manage', action='deaktivieren') }}">2FA deaktivieren</button>{% endif %}
       </div>
     </form>
   {% elif setup %}
+    {% if totp_enabled %}<div class="flash info">Das bisherige Handy gilt weiter, bis du den Code vom neuen bestätigt hast.</div>{% endif %}
     <ol class="steps">
       <li>Authenticator-App öffnen (Microsoft/Google Authenticator, Authy, 2FAS …) und <strong>QR-Code scannen</strong>:</li>
     </ol>
@@ -45,9 +47,10 @@
     <p>Schützt dein Konto zusätzlich: Neben dem Passwort wird ein Code aus einer App auf deinem Handy abgefragt.
        Empfohlen – im Portal stehen Verträge, Kosten und Dokumente.</p>
     {% if require_2fa %}<div class="flash error">Für dieses Portal ist die Zwei-Faktor-Anmeldung vorgeschrieben.</div>{% endif %}
-    <form method="post" action="{{ url_for('totp_start') }}">
+    <form class="form narrow" method="post" action="{{ url_for('totp_start') }}">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <button class="btn primary">Zwei-Faktor-Anmeldung einrichten</button>
+      <label><span>Passwort zur Bestätigung</span><input type="password" name="password" required autocomplete="current-password"></label>
+      <div class="formactions"><button class="btn primary">Zwei-Faktor-Anmeldung einrichten</button></div>
     </form>
   {% endif %}
 </section>

@@ -66,8 +66,8 @@
 {% if extra.konto %}{% set k = extra.konto %}
 <div class="tiles small">
   {% if k.ein %}<div class="tile pos"><span>{{ k.ein | money }}</span>Gehaltseingang pro Monat<small>Ø inkl. Sonderzahlungen</small></div>{% endif %}
-  <div class="tile accent"><span>{{ k.monat | money or '0,00 €' }}</span>Abbuchungen pro Monat<small>{{ (k.monat * 12) | money ~ ' pro Jahr' if k.monat else 'keine laufenden Verträge' }}</small></div>
-  <div class="tile"><span>{{ k.abb | length }}</span>Verträge buchen hier ab</div>
+  {% if perm('vertraege') %}<div class="tile accent"><span>{{ k.monat | money or '0,00 €' }}</span>Abbuchungen pro Monat<small>{{ (k.monat * 12) | money ~ ' pro Jahr' if k.monat else 'keine laufenden Verträge' }}</small></div>
+  <div class="tile"><span>{{ k.abb | length }}</span>Verträge buchen hier ab</div>{% endif %}
   <div class="tile"><span>{{ k.gebuehr | money or '0,00 €' }}</span>Kontoführung pro Monat</div>
   {% if row.karte_gueltig_bis %}{% set kt = (row.karte_gueltig_bis | tage) %}
   <div class="tile {{ 'danger' if kt < 0 else ('warn' if kt <= warn_days) }}"><span>{{ row.karte_gueltig_bis | date }}</span>Karte gültig bis
