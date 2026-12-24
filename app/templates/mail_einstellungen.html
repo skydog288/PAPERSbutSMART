@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}E-Mail-Versand{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>📧 E-Mail-Versand</h1>
+  {% if aktiv %}<span class="badge ok">eingerichtet</span>{% else %}<span class="badge">nicht eingerichtet</span>{% endif %}</div>
+
+<form class="card form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Mailserver</h2>
+  <p class="help">Damit verschickt das Portal Erinnerungen an Fristen und Links für „Passwort vergessen“. Am einfachsten ein eigenes Postfach wie <code>portal@example.com</code> anlegen und hier eintragen.</p>
+  <div class="formgrid">
+    <label><span>Server (SMTP) <em>*</em></span><input name="mail_server" value="{{ cfg.mail_server }}" placeholder="z. B. smtp.example.com"></label>
+    <label><span>Port</span><input name="mail_port" value="{{ cfg.mail_port }}" inputmode="numeric">
+      <small class="help">Meist 587 (STARTTLS) oder 465 (SSL).</small></label>
+    <label><span>Verschlüsselung</span>
+      <select name="mail_sicherheit">
+        <option value="starttls" {{ 'selected' if cfg.mail_sicherheit == 'starttls' }}>STARTTLS (Port 587)</option>
+        <option value="ssl" {{ 'selected' if cfg.mail_sicherheit == 'ssl' }}>SSL/TLS (Port 465)</option>
+        <option value="keine" {{ 'selected' if cfg.mail_sicherheit == 'keine' }}>keine (nur internes Relay)</option>
+      </select></label>
+    <label><span>Zertifikat</span>
+      <small class="check"><input type="checkbox" name="mail_tls_pruefen" value="1" {{ 'checked' if cfg.mail_tls_pruefen == '1' }}> Zertifikat des Servers prüfen (empfohlen; nur für interne Server mit eigenem Zertifikat abschalten)</small></label>
+    <label><span>Benutzername</span><input name="mail_benutzer" value="{{ cfg.mail_benutzer }}" autocomplete="off" placeholder="meist die Mailadresse"></label>
+    <label><span>Passwort</span><input type="password" name="mail_passwort" autocomplete="new-password" placeholder="{{ '•••••••• (gespeichert – leer lassen zum Beibehalten)' if passwort_gesetzt else '' }}">
+      {% if passwort_gesetzt %}<small class="check"><input type="checkbox" name="passwort_loeschen" value="1"> gespeichertes Passwort entfernen</small>{% endif %}
+      <small class="help">Wird verschlüsselt gespeichert.</small></label>
+    <label><span>Absenderadresse <em>*</em></span><input type="email" name="mail_absender" value="{{ cfg.mail_absender }}" placeholder="portal@example.com"></label>
+    <label><span>Absendername</span><input name="mail_absender_name" value="{{ cfg.mail_absender_name }}" placeholder="{{ BRAND_NAME }}"></label>
+    <h3 class="section">Versand</h3>
+    <label class="wide"><span>Adresse des Portals</span><input name="portal_url" value="{{ cfg.portal_url }}" placeholder="{{ vorschlag_url }}">
+      <small class="help">Für die Links in den Mails, z. B. <code>https://haushalt.example.com</code>. Ohne diese Adresse gibt es kein „Passwort vergessen“ (aus Sicherheitsgründen wird sie nie aus der Anfrage übernommen).</small></label>
+    <label><span>Uhrzeit der täglichen Prüfung</span><input name="mail_uhrzeit" value="{{ cfg.mail_uhrzeit }}" placeholder="07:00">
+      <small class="check"><input type="checkbox" name="mail_werktags" value="1" {{ 'checked' if cfg.mail_werktags == '1' }}> nur Montag bis Freitag (am Montag kommt dann alles vom Wochenende)</small></label>
+    <label><span>Passwort vergessen</span>
+      <small class="check"><input type="checkbox" name="mail_reset" value="1" {{ 'checked' if cfg.mail_reset == '1' }}> Link „Passwort vergessen?“ auf der Anmeldeseite anbieten</small>
+      <small class="help">Nur Benutzer mit hinterlegter E-Mail-Adresse können das nutzen. Die Zwei-Faktor-Anmeldung bleibt bestehen.</small></label>
+  </div>
+  <div class="formactions"><button class="btn primary" name="aktion" value="speichern">Speichern</button></div>
+</form>
+
+<div class="grid2 abstand">
+  <form class="card form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <h2>Testmail</h2>
+    <label><span>Empfänger</span><input type="email" name="test_an" placeholder="name@beispiel.de"></label>
+    <div class="formactions"><button class="btn" name="aktion" value="test">Testmail senden</button></div>
+  </form>
+  <form class="card form" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <h2>Fristen prüfen</h2>
+    <p class="help">Läuft automatisch täglich um {{ cfg.mail_uhrzeit }} Uhr. Hier kannst du sofort prüfen lassen – es werden nur neue Meldungen verschickt, niemand bekommt etwas doppelt.</p>
+    <p class="help">Letzter Lauf: {{ cfg.mail_status or 'noch keiner' }}</p>
+    <div class="formactions"><button class="btn" name="aktion" value="jetzt" {{ 'disabled' if not aktiv }}>Jetzt prüfen und senden</button></div>
+  </form>
+</div>
+
+<div class="card flush">
+  <h2 class="pad">Wer bekommt was?</h2>
+  <table class="table">
+    <thead><tr><th>Benutzer</th><th>E-Mail</th><th>Benachrichtigungen</th><th>Erste Erinnerung</th><th>Letzte Mail</th></tr></thead>
+    <tbody>
+    {% for e in empfaenger %}
+      <tr><td>{{ e.username }}</td><td>{{ e.email or '–' }}</td>
+        <td>{% if e.kategorien %}{{ e.kategorien | join(' · ') }}{% else %}<span class="muted-text">keine</span>{% endif %}</td>
+        <td>{{ e.vorlauf ~ ' Tage' if e.kategorien else '' }}</td>
+        <td>{{ e.letzte | replace('T', ' ') if e.letzte else '–' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="help pad-b">Jeder Benutzer wählt selbst unter „Mein Konto“, welche Fristen er bekommt – und sieht dabei nur, was er laut seinen Rechten auch im Portal sehen darf. Die E-Mail-Adresse kannst du auch unter „Benutzer &amp; Rechte“ eintragen.</p>
+</div>
+{% endblock %}

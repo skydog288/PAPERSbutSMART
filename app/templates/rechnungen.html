@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Rechnungen &amp; Garantien{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🛡 Rechnungen &amp; Garantien <small class="count">{{ anzahl }}</small></h1>
+  <div class="actions">
+    {% if perm('rechnungen', 2) %}
+    <a class="btn" href="{{ url_for('entity_edit', entity='rechnungen', garantie_monate='24', datum=today_iso, next=request.path) }}">+ Kauf mit Garantie</a>
+    <a class="btn" href="{{ url_for('entity_edit', entity='rechnungen', steuerart=WERBUNG, kategorie='Arbeit & Beruf', datum=today_iso, next=request.path) }}">+ Werbungskosten</a>
+    <a class="btn" href="{{ url_for('entity_edit', entity='rechnungen', steuerart=KRANK, kategorie='Gesundheit', datum=today_iso, sichtbarkeit='nur für mich', next=request.path) }}">+ Arzt / Apotheke</a>
+    <a class="btn primary" href="{{ url_for('entity_edit', entity='rechnungen', datum=today_iso) }}">+ Rechnung</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tiles">
+  <a class="tile" href="{{ url_for('entity_list', entity='rechnungen') }}"><span>{{ anzahl }}</span>Rechnungen gesamt</a>
+  <div class="tile accent"><span>{{ garantien | length }}</span>Laufende Garantien</div>
+  <div class="tile {{ 'warn' if bald }}"><span>{{ bald }}</span>Garantie endet in {{ WARN_DAYS }} Tagen</div>
+  <a class="tile" href="{{ url_for('rechnungen_steuer', jahr=heute.year) }}"><span>{{ st.anzahl }}</span>Steuerbelege {{ heute.year }}<small>{{ (st.summe[WERBUNG] + st.summe[KRANK]) | money or '0,00 €' }} Werbungs- und Krankheitskosten</small></a>
+</div>
+
+{% if faelle %}
+<section class="card">
+  <h2>🔧 Garantiefälle in Bearbeitung <small class="count">{{ faelle | length }}</small></h2>
+  <ul class="plain">{% for r in faelle %}
+    <li><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a>{% if r._garantie_bis %} <small class="muted-text">– Garantie bis {{ r._garantie_bis | date }}</small>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if rueckgabe %}
+<section class="card">
+  <h2>↩️ Rückgabe noch möglich</h2>
+  <ul class="plain">{% for r in rueckgabe %}{% set t = (r.rueckgabe_bis | tage) %}
+    <li><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – bis {{ r.rueckgabe_bis | date }} <span class="badge {{ 'warn' if t <= 3 }}">{{ 'heute' if t == 0 else 'noch ' ~ t ~ ' Tage' }}</span></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card flush">
+  <h2 class="pad">🛡 Laufende Garantien <small class="count">{{ garantien | length }}</small></h2>
+  {% if garantien %}
+  <table class="table">
+    <thead><tr><th>Was</th><th>Händler</th><th>Gekauft</th><th class="num">Betrag</th><th>Garantie bis</th><th class="num">noch</th><th>Beleg</th></tr></thead>
+    <tbody>{% for r in garantien %}{% set t = (r._garantie_bis - heute).days %}
+      <tr class="{{ 'warn' if t <= WARN_DAYS }}">
+        <td><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ r.bezeichnung }}</a>{% if r.seriennummer %}<br><small class="muted-text">SN {{ r.seriennummer }}</small>{% endif %}</td>
+        <td>{{ r.haendler or '' }}</td>
+        <td class="nowrap">{{ r.datum | date }}</td>
+        <td class="num nowrap">{{ r.betrag | money }}</td>
+        <td class="nowrap">{{ r._garantie_bis | date }}</td>
+        <td class="num nowrap"><span class="badge">{{ (t // 30) ~ ' Monate' if t > 60 else t ~ ' Tage' }}</span></td>
+        <td>{% if r._belege_n or r._bilder_n %}<span class="badge ok">✓</span>{% else %}<span class="muted-text">fehlt</span>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted-text pad pad-b">Noch keine Garantie erfasst. Beim Kauf von Geräten einfach „+ Kauf mit Garantie“ wählen – das Portal erinnert vor Ablauf.</p>
+  {% endif %}
+  <p class="help pad pad-b">Gewährleistung: 24 Monate beim Händler – im ersten Jahr muss in der Regel der Händler beweisen, dass der Mangel nicht von Anfang an da war. Herstellergarantien sind freiwillig und oft länger. Tipp: Rechnung in Paperless ablegen und hier verknüpfen.</p>
+</section>
+{% endblock %}

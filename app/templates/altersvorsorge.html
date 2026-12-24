@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Altersvorsorge{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🌅 Altersvorsorge <small class="count">{{ s.anzahl }}</small></h1>
+  <div class="actions">
+    {% if perm('vorsorge', 2) %}
+    <a class="btn" href="{{ url_for('entity_edit', entity='vorsorge', art=GESETZLICH, anbieter='Deutsche Rentenversicherung', next=request.path) }}">+ Gesetzliche Rente</a>
+    <a class="btn" href="{{ url_for('entity_edit', entity='vorsorge', art=DEPOT, next=request.path) }}">+ Depot / Sparplan</a>
+    <a class="btn primary" href="{{ url_for('entity_edit', entity='vorsorge', next=request.path) }}">+ Baustein</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tiles">
+  <a class="tile" href="{{ url_for('entity_list', entity='vorsorge') }}"><span>{{ s.anzahl }}</span>Vorsorge-Bausteine</a>
+  <div class="tile accent"><span>{{ s.beitrag | money or '0,00 €' }}</span>Beiträge pro Monat<small>{{ (s.beitrag * 12) | money ~ ' im Jahr' if s.beitrag else 'eigene und aus Verträgen' }}</small></div>
+  <div class="tile"><span>{{ s.wert | money or '0,00 €' }}</span>Guthaben heute<small>Depots, Sparpläne, Rückkaufswerte</small></div>
+  <div class="tile {{ 'warn' if s.alt }}"><span>{{ s.alt }}</span>Stand veraltet<small>älter als 15 Monate</small></div>
+</div>
+
+{% if not personen %}
+<section class="card">
+  <p>Noch nichts erfasst. So geht's los:</p>
+  <ol>
+    <li>Unter <a href="{{ url_for('entity_list', entity='personen') }}">Haushaltsmitglieder</a> das <strong>Geburtsdatum</strong> eintragen – daraus berechnet das Portal den Rentenbeginn.</li>
+    <li><strong>„+ Gesetzliche Rente“</strong>: die Werte aus der letzten Renteninformation übernehmen (kommt ab 27 jedes Jahr per Post).</li>
+    <li>Betriebsrente, Riester, Rürup, private Rentenversicherung, Depot … als weitere Bausteine anlegen. Läuft der Beitrag schon als Vertrag, den Vertrag verknüpfen.</li>
+  </ol>
+</section>
+{% endif %}
+
+<div class="immo-karten">
+{% for x in personen %}
+  <div class="card immo-karte">
+    <div class="immo-kopf">
+      <strong>{{ x.name }}</strong>
+      {% if x.in_rente %}<span class="badge ok">in Rente</span>{% elif x.beginn %}<span class="badge">Rente ab {{ x.beginn | date }}</span>{% endif %}
+    </div>
+    <small class="muted-text">{% if x.grenze %}Regelaltersgrenze {{ x.grenze[0] }} Jahre{% if x.grenze[1] %} und {{ x.grenze[1] }} Monate{% endif %}{% if x.jahre_bis %} · noch ca. {{ x.jahre_bis | string | replace(".", ",") }} Jahre{% endif %}{% endif %}</small>
+    <dl class="immo-zahlen">
+      <div><dt>Renten brutto</dt><dd>{{ x.rente_brutto | money or '–' }}</dd></div>
+      <div><dt>Aus Kapital</dt><dd>{{ x.aus_kapital | money or '–' }}</dd></div>
+      <div><dt>Im Alter ca. netto</dt><dd class="pos">{{ x.netto_alter | money or '–' }}</dd></div>
+      {% if einkommen and x.bedarf and not x.in_rente %}
+      <div><dt>Bedarf ({{ quote }} % von heute)</dt><dd>{{ x.bedarf | money }}</dd></div>
+      <div><dt>Rentenlücke / Monat</dt><dd class="{{ 'neg' if x.luecke else 'pos' }}">{{ x.luecke | money if x.luecke else 'keine' }}</dd></div>
+      {% endif %}
+      <div><dt>Beiträge / Monat</dt><dd>{{ x.beitrag | money or '–' }}</dd></div>
+    </dl>
+    {% if einkommen and x.deckung is not none and not x.in_rente %}
+    <div class="bilanz-balken">
+      <progress max="100" value="{{ [x.deckung, 100] | min }}" class="{{ 'hoch' if x.deckung < 100 }}">{{ x.deckung }} %</progress>
+      <span>{{ x.deckung }} % des Bedarfs gedeckt</span>
+    </div>
+    {% endif %}
+    {% if x.bausteine %}
+    <ul class="plain">{% for r in x.bausteine %}
+      <li class="{{ 'muted-text' if r.status == 'beendet / ausgezahlt' }}"><a href="{{ url_for('entity_detail', entity='vorsorge', rid=r.id) }}">{{ r.bezeichnung }}</a> <small class="muted-text">– {{ r.art }}{% if r._rente %} · {{ r._rente | money }} / Monat{{ ' brutto' if r._ist_rente else ' aus Kapital' }}{% endif %}</small>{% if r._stand_alt %} <span class="badge warn">Stand veraltet</span>{% endif %}</li>
+    {% endfor %}</ul>
+    {% endif %}
+    {% for h in x.hinweise %}<p class="help">💡 {{ h }}</p>{% endfor %}
+  </div>
+{% endfor %}
+</div>
+
+{% if fristen %}
+<section class="card">
+  <h2>⏰ In den nächsten 12 Monaten</h2>
+  <ul class="plain">{% for f in fristen %}
+    <li>{{ f.datum | date }} – <a href="{{ url_for('entity_detail', entity=f.link_entity, rid=f.link_id) }}">{{ f.titel }}</a>{% if f.hinweis %} <small class="muted-text">{{ f.hinweis }}</small>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>So rechnet das Portal</h2>
+  <ul>
+    <li><strong>Renten</strong> (gesetzlich, Betriebsrente, Riester, Rürup …): Wert „Rente laut Hochrechnung“, bei beitragsfreien Verträgen die bisher erreichte Rente. Davon gehen grob {{ abzug }} % für Kranken- und Pflegeversicherung und Steuer ab.</li>
+    <li><strong>Kapital</strong> (Depot, Sparplan, Lebensversicherung): Kapital bei Auszahlung – aus der Standmitteilung oder hochgerechnet mit Guthaben, Beitrag und Rendite –, verteilt auf {{ jahre }} Jahre.</li>
+    <li><strong>Bedarf:</strong> {{ quote }} % des heutigen Nettos aus Arbeit (Modul „Arbeit & Einkommen“).</li>
+    <li>Alle Beträge in <strong>heutigem Geld</strong> wie in der Renteninformation – Preissteigerung und Rentenerhöhungen sind nicht eingerechnet.</li>
+  </ul>
+  <p class="help">{{ ohne_gewaehr }}</p>
+</section>
+{% endblock %}

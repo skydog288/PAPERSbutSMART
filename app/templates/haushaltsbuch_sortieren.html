@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Umsätze sortieren{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>🪄 Umsätze sortieren <small class="count">{{ gesamt }}</small></h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht') }}">Zum Haushaltsbuch</a></div></div>
+
+{% if not gruppen %}
+<section class="card"><p>✓ Alles sortiert. Neue Umsätze kommen über <a href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a>.</p></section>
+{% else %}
+<p class="help">Gleiche Händler stehen zusammen. Kategorie wählen und speichern – mit <strong>„immer so“</strong> legt das Portal eine Regel an und sortiert solche Umsätze künftig selbst. Den Suchtext kannst du kürzen, z. B. auf den Namen des Händlers ohne Filialnummer. Was du leer lässt, bleibt unsortiert.</p>
+<form method="post" class="card flush">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <table class="table">
+    <thead><tr><th>Empfänger</th><th class="num">Anzahl</th><th class="num">Summe</th><th>Kategorie</th><th>Immer so – wenn der Text enthält</th></tr></thead>
+    <tbody>{% for g in gruppen %}{% set n = loop.index %}
+      <tr>
+        <td><strong>{{ g.name }}</strong><br><small class="muted-text">{{ g.beispiel.datum | date }}{% if g.beispiel.zweck %} · {{ g.beispiel.zweck[:80] }}{% endif %}{% if g.beispiel.konto_id in names.konten %} · {{ names.konten[g.beispiel.konto_id] }}{% endif %}</small>
+          <input type="hidden" name="ids_{{ n }}" value="{{ g.ids | join(',') }}"></td>
+        <td class="num">{{ g.ids | length }}</td>
+        <td class="num nowrap">{{ '+ ' if g.art == 'Einnahme' else '− ' }}{{ g.summe | money }}</td>
+        <td><select name="kat_{{ n }}" aria-label="Kategorie für {{ g.name }}">
+          <option value="">– später –</option>
+          {% for k in (einnahme_kat if g.art == 'Einnahme' else ausgabe_kat) %}<option>{{ k }}</option>{% endfor %}
+        </select></td>
+        <td class="nowrap"><label class="check inline"><input type="checkbox" name="regel_{{ n }}" value="1" checked aria-label="Als Regel merken"></label>
+          <input type="text" name="such_{{ n }}" value="{{ g.name[:40] }}" aria-label="Suchtext für die Regel"></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  <div class="formactions pad pad-b"><button class="btn primary">Speichern</button></div>
+</form>
+{% if gesamt > gruppen | length %}<p class="help">Es gibt noch {{ gesamt - gruppen | length }} weitere Händler – nach dem Speichern erscheinen sie hier.</p>{% endif %}
+{% endif %}
+{% endblock %}

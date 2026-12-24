@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Suche{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Suche{% if q %}: „{{ q }}“{% endif %}</h1></div>
+<div class="card">
+{% if results %}
+  <ul class="plain results">
+  {% for e, id, name in results %}
+    <li><span class="badge">{{ ENTITIES[e].icon }} {{ ENTITIES[e].singular }}</span> <a href="{{ url_for('entity_detail', entity=e, rid=id) }}">{{ name }}</a></li>
+  {% endfor %}
+  </ul>
+{% elif q %}<p class="muted-text">Nichts gefunden.</p>
+{% else %}<p class="muted-text">Suchbegriff oben eingeben.</p>{% endif %}
+</div>
+{% endblock %}

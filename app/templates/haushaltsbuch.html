@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Haushaltsbuch{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🛒 Haushaltsbuch <small class="muted-text daytitle">{{ monat }}</small></h1>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht', monat=vor) }}">◀ Vormonat</a>
+    {% if not ist_aktuell %}<a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht', monat=nach) }}">Nächster ▶</a>{% endif %}
+    {% if perm('buchungen', 2) %}
+    <a class="btn" href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a>
+    <a class="btn primary" href="{{ url_for('entity_edit', entity='buchungen', datum=heute.isoformat(), art='Ausgabe', zahlungsart='bar', next=request.full_path) }}">+ Ausgabe</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not anzahl %}
+<section class="card">
+  <h2>So geht's los</h2>
+  <ol>
+    <li>Im Online-Banking die <strong>Umsätze als CSV</strong> exportieren (Kreditkarte und PayPal genauso).</li>
+    <li>Unter <a href="{{ url_for('haushaltsbuch_import') }}">⬆ Umsätze importieren</a> die Datei hochladen und das Konto wählen. Schon vorhandene Umsätze werden erkannt – überlappende Zeiträume sind kein Problem.</li>
+    <li>Beim <strong>Sortieren</strong> jedem Händler einmal eine Kategorie geben. Mit „immer so“ merkt sich das Portal das als Regel und sortiert künftig selbst.</li>
+    <li>Optional unter <a href="{{ url_for('entity_list', entity='hb_budgets') }}">🎯 Budgets</a> ein Monatsbudget je Kategorie festlegen.</li>
+  </ol>
+  <p class="help">Barzahlungen trägst du mit „+ Ausgabe“ von Hand ein – auf Wunsch mit Foto vom Kassenbon.</p>
+</section>
+{% else %}
+
+<div class="tiles">
+  <div class="tile accent"><span>{{ u.akt.variabel | money or '0,00 €' }}</span>Variable Ausgaben<small>{{ monat }}{% if u.vor.variabel %} · Vormonat {{ u.vor.variabel | money }}{% endif %}</small></div>
+  <div class="tile"><span>{{ u.schnitt | money or '–' }}</span>Ø pro Monat<small>{{ 'letzte ' ~ u.schnitt_monate ~ ' volle Monate' if u.schnitt_monate else 'noch kein voller Monat' }}</small></div>
+  {% if u.budget_summe %}<div class="tile {{ 'danger' if u.akt.variabel > u.budget_summe else ('warn' if u.akt.variabel > u.budget_summe * 0.8) }}"><span>{{ (u.budget_summe - u.akt.variabel) | money }}</span>vom Budget übrig<small>Budget {{ u.budget_summe | money }}</small></div>{% endif %}
+  <div class="tile"><span>{{ u.akt.fest | money or '0,00 €' }}</span>Abbuchungen von Verträgen<small>zählen bei den festen Ausgaben</small></div>
+  <a class="tile {{ 'warn' if u.akt.offen }}" href="{{ url_for('haushaltsbuch_sortieren') }}"><span>{{ u.akt.offen }}</span>noch nicht sortiert<small>{{ 'jetzt sortieren' if u.akt.offen else 'alles sortiert ✓' }}</small></a>
+</div>
+
+{% for z in u.ueber %}<div class="flash error">Budget überschritten: <strong>{{ z.kat }}</strong> – {{ z.ist | money }} von {{ z.budget | money }} ({{ z.quote }} %).</div>{% endfor %}
+
+<section class="card flush">
+  <h2 class="pad">Ausgaben nach Kategorie</h2>
+  {% if u.zeilen %}
+  <table class="table">
+    <thead><tr><th>Kategorie</th><th class="num">{{ monat }}</th><th class="num">Vormonat</th><th class="num">Budget</th><th>Stand</th></tr></thead>
+    <tbody>{% for z in u.zeilen %}
+      <tr class="{{ z.ampel }}">
+        <td><a href="{{ url_for('entity_list', entity='buchungen', kategorie=z.kat) }}">{{ z.kat }}</a></td>
+        <td class="num nowrap">{{ z.ist | money or '–' }}</td>
+        <td class="num nowrap muted-text">{{ z.vor | money or '–' }}</td>
+        <td class="num nowrap">{{ z.budget | money if z.budget else '' }}</td>
+        <td>{% if z.quote is not none %}<div class="bilanz-balken"><progress max="100" value="{{ [z.quote, 100] | min }}" class="{{ 'ueber' if z.quote > 100 else ('hoch' if z.quote >= 80) }}">{{ z.quote }} %</progress><span>{{ z.quote }} %</span></div>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><td><strong>Zusammen</strong></td><td class="num nowrap"><strong>{{ u.akt.variabel | money }}</strong></td><td class="num nowrap muted-text">{{ u.vor.variabel | money or '–' }}</td><td class="num nowrap">{{ u.budget_summe | money if u.budget_summe else '' }}</td><td></td></tr></tfoot>
+  </table>
+  {% else %}
+  <p class="muted-text pad pad-b">In diesem Monat noch keine variablen Ausgaben.</p>
+  {% endif %}
+</section>
+
+<div class="tiles two">
+<section class="card">
+  <h2>Verlauf</h2>
+  <table class="table"><tbody>{% for v in u.verlauf %}
+    <tr><td class="nowrap"><a href="{{ url_for('haushaltsbuch_uebersicht', monat=fmt(v.ym)) }}">{{ monat_name(v.ym, true) }}</a></td>
+      <td><div class="bilanz-balken"><progress max="100" value="{{ v.prozent }}">{{ v.prozent }} %</progress></div></td>
+      <td class="num nowrap">{{ v.summe | money or '–' }}</td></tr>
+  {% endfor %}</tbody></table>
+</section>
+<section class="card">
+  <h2>Wo das Geld hinging</h2>
+  {% if u.top %}<ul class="plain">{% for n, s in u.top %}<li>{{ n }} <span class="muted-text">– {{ s | money }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted-text">Noch nichts in diesem Monat.</p>{% endif %}
+</section>
+</div>
+
+<section class="card">
+  <h2>Weiteres</h2>
+  <p>
+    <a class="btn small" href="{{ url_for('entity_list', entity='buchungen') }}">🛒 Alle Umsätze</a>
+    <a class="btn small" href="{{ url_for('entity_list', entity='hb_regeln') }}">🪄 Regeln</a>
+    <a class="btn small" href="{{ url_for('entity_list', entity='hb_budgets') }}">🎯 Budgets</a>
+  </p>
+  {% if perm('buchungen', 2) %}
+  <form method="post" action="{{ url_for('haushaltsbuch_regeln_anwenden') }}" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <label class="check inline"><input type="checkbox" name="alle" value="1"> auch schon sortierte (nicht die von Hand sortierten)</label>
+    <button class="btn small">🪄 Regeln jetzt anwenden</button>
+  </form>
+  {% endif %}
+  <p class="help">Variabel heißt hier: alles außer Abbuchungen von Verträgen, Umbuchungen zwischen eigenen Konten und Einnahmen. Erstattungen in einer Kategorie (z. B. eine Rücksendung) werden dort abgezogen. Noch nicht sortierte Ausgaben zählen schon mit.</p>
+</section>
+{% endif %}
+{% endblock %}

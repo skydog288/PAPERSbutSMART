@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ ent.singular }} {{ 'bearbeiten' if rid else 'anlegen' }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon }} {{ ent.title }}</a> / {{ 'Bearbeiten' if rid else 'Neu' }}</h1>
+</div>
+<form class="card form" method="post" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if (request.args.get('next') or '').startswith('/') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
+  <div class="formgrid">
+  {% for f in ent.fields %}
+    {% set v = row.get(f.name) %}
+    {% if f.section %}<h3 class="section"{% if f.gruppe %} data-gruppe="{{ f.gruppe }}"{% endif %}>{{ f.section }}</h3>{% endif %}
+    <label class="{{ 'wide' if f.type == 'textarea' }}"{% if f.gruppe %} data-gruppe="{{ f.gruppe }}"{% endif %}>
+      <span>{{ f.label }}{% if f.required %} <em>*</em>{% endif %}</span>
+      {% if f.type == 'select' %}
+        <select name="{{ f.name }}">
+          {% for o in f.options %}<option value="{{ o }}" {{ 'selected' if o == v }}>{{ o or '– keine –' }}</option>{% endfor %}
+        </select>
+      {% elif f.type == 'ref' %}
+        <select name="{{ f.name }}" class="searchable">
+          <option value="">– keine Zuordnung –</option>
+          {% for id, name in refs[f.name] %}{% if not (f.ref == entity and id == rid) %}<option value="{{ id }}" {{ 'selected' if id == v }}>{{ name }}</option>{% endif %}{% endfor %}
+        </select>
+      {% elif f.type == 'textarea' %}
+        <textarea name="{{ f.name }}" rows="{{ f.rows or 3 }}" placeholder="{{ f.placeholder or '' }}"{% if f.code %} class="code" spellcheck="false"{% endif %}>{{ v or '' }}</textarea>
+      {% elif f.type == 'secret' %}
+        <input name="{{ f.name }}" type="password" autocomplete="new-password" class="js-secret-input"
+               placeholder="{{ 'gespeichert – leer lassen = unverändert' if rid and v else (f.placeholder or '') }}">
+        {% if rid and v %}<small class="check"><input type="checkbox" name="{{ f.name }}__clear" value="1"> gespeicherten Wert löschen</small>{% endif %}
+      {% elif f.type == 'time' %}
+        <input name="{{ f.name }}" type="time" value="{{ v or '' }}">
+      {% elif f.type == 'color' %}
+        <input name="{{ f.name }}" type="color" value="{{ v or f.default or '#3b82f6' }}" class="colorinput">
+      {% elif f.type == 'url' %}
+        <input name="{{ f.name }}" type="url" value="{{ v or '' }}" placeholder="{{ f.placeholder or 'https://…' }}" pattern="https?://.+" inputmode="url">
+      {% elif f.type == 'date' %}
+        <input name="{{ f.name }}" type="date" value="{{ v or '' }}" {{ 'required' if f.required }}>
+      {% elif f.type == 'int' %}
+        <input name="{{ f.name }}" type="number" step="1" min="0" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }}>
+      {% elif f.type in ('money', 'number') %}
+        <input name="{{ f.name }}" inputmode="decimal" value="{{ (v|string).replace('.', ',') if v not in (none, '') else '' }}" placeholder="{{ f.placeholder or '' }}">
+      {% else %}
+        <input name="{{ f.name }}" type="{{ 'email' if f.type == 'email' else 'text' }}" value="{{ v or '' }}"
+               placeholder="{{ f.placeholder or '' }}" {{ 'required' if f.required }}
+               {% if f.suggest %}list="dl-{{ f.name }}"{% endif %}>
+        {% if f.suggest %}<datalist id="dl-{{ f.name }}">{% for s in suggest[f.name] %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}
+      {% endif %}
+      {% if f.help %}<small class="help">{{ f.help }}</small>{% endif %}
+    </label>
+  {% endfor %}
+  </div>
+  {% if ent.fields | selectattr('type', 'equalto', 'secret') | list %}
+  <p class="help">🔒 Geschützte Felder werden verschlüsselt gespeichert. Jede Anzeige wird im Protokoll festgehalten.
+    <label class="check inline"><input type="checkbox" class="js-show-secrets"> Eingaben sichtbar machen</label></p>
+  {% endif %}
+  <div class="formactions">
+    <button class="btn primary">Speichern</button>
+    {% if not rid %}<button class="btn" name="weiter" value="1">Speichern &amp; weiteren anlegen</button>{% endif %}
+    <a class="btn ghost" href="{{ request.args.get('next') if (request.args.get('next') or '').startswith('/') else (url_for('entity_detail', entity=entity, rid=rid) if rid else url_for('entity_list', entity=entity)) }}">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Anmelden{% endblock %}
+{% block public %}
+<div class="login-wrap">
+  <form class="card login" method="post">
+    <img class="login-logo" src="{{ url_for('branding_file', name='logo.png') }}" alt="{{ BRAND_NAME }}">
+    <h1>{{ BRAND_NAME }}</h1>
+    <p class="muted-text">{{ BRAND_SUBTITLE }}</p>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Benutzername<input name="username" autocomplete="username" autofocus required></label>
+    <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary wide">Anmelden</button>
+    {% if passwort_reset_aktiv() %}<p class="login-link"><a href="{{ url_for('pw_vergessen') }}">Passwort vergessen?</a></p>{% endif %}
+  </form>
+</div>
+{% endblock %}

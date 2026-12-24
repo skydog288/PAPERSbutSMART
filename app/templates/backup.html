@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Backup{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>💾 Backup</h1></div>
+<div class="grid2">
+  <div class="card">
+    <h2>Komplett-Backup (empfohlen)</h2>
+    <p>Eine ZIP-Datei mit allem, was zum Wiederherstellen nötig ist:</p>
+    <ul class="steps">
+      <li>alle Daten aller Module</li>
+      <li>{{ fotos }} Fotos (ca. {{ '%.0f' | format(fotos_mb) }} MB)</li>
+      <li>eigenes Branding, falls hinterlegt</li>
+      <li>den <strong>Schlüssel</strong> für verschlüsselte Felder, das Mailpasswort und die Zwei-Faktor-Anmeldung</li>
+      <li>auch alle Einträge mit „nur für mich“ – von allen Benutzern</li>
+    </ul>
+    <p class="flash info">Wer diese Datei hat, kann alle Daten lesen, auch private Einträge. Bitte sicher aufbewahren und nicht per E-Mail verschicken.
+      Die Anleitung zum Wiederherstellen liegt als <code>LIESMICH.txt</code> in der ZIP-Datei.</p>
+    <a class="btn primary" href="{{ url_for('backup', art='komplett') }}">⬇ Komplett-Backup herunterladen</a>
+  </div>
+  <div class="card">
+    <h2>Nur Datenbank</h2>
+    <p>Die bisherige Sicherung: nur die Datenbankdatei, ohne Fotos und ohne Schlüssel.</p>
+    <p class="help">Ohne den Schlüssel (<code>encryption.key</code> im Daten-Volume) lassen sich verschlüsselte Felder
+      und die Zwei-Faktor-Anmeldung aus dieser Datei nicht wiederherstellen.</p>
+    <a class="btn" href="{{ url_for('backup', art='datenbank') }}">⬇ Nur Datenbank herunterladen</a>
+  </div>
+</div>
+
+<div class="grid2 abstand">
+  <form class="card form" method="post" enctype="multipart/form-data" autocomplete="off"
+        action="{{ url_for('backup_wiederherstellen') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <h2>♻ Backup wiederherstellen</h2>
+    <p>Spielt ein <strong>Komplett-Backup</strong> (ZIP-Datei von oben) wieder ein. Das geht auch für einen Umzug
+      auf einen neuen Server oder in einen neuen Datenspeicher.</p>
+    <p class="flash error">Dabei werden <strong>alle jetzigen Daten ersetzt</strong>: Einträge, Benutzer, Passwörter,
+      Fotos und Logo. Das Portal sichert den jetzigen Stand vorher automatisch (siehe rechts).
+      Danach meldet sich jeder mit dem Zugang aus dem Backup neu an.</p>
+    {% if key_aus_env %}<p class="flash info">In der Datei <code>.env</code> ist <code>ENCRYPTION_KEY</code> eingetragen.
+      Das Backup lässt sich nur einspielen, wenn es mit genau diesem Schlüssel erstellt wurde.</p>{% endif %}
+    <label><span>ZIP-Datei</span><input type="file" name="datei" accept=".zip,application/zip" required></label>
+    <label><span>Zur Sicherheit <strong>WIEDERHERSTELLEN</strong> eintippen</span>
+      <input type="text" name="bestaetigung" required pattern="[Ww][Ii][Ee][Dd][Ee][Rr][Hh][Ee][Rr][Ss][Tt][Ee][Ll][Ll][Ee][Nn]"></label>
+    <p class="help">Höchstens {{ max_mb }} MB. Läuft das Portal hinter einem Reverse-Proxy, muss dieser so große
+      Uploads erlauben (z. B. bei Nginx <code>client_max_body_size</code>). Das Hochladen kann einige Minuten dauern –
+      die Seite bitte so lange offen lassen.</p>
+    <div class="formactions"><button class="btn danger">Backup einspielen</button></div>
+  </form>
+  <div class="card">
+    <h2>Automatische Sicherungen</h2>
+    <p>Vor jedem Wiederherstellen legt das Portal hier den bisherigen Stand ab (die letzten {{ behalten }}).
+      Wer sich vertan hat, lädt die passende Datei herunter und spielt sie links wieder ein.</p>
+    {% if sicherungen %}
+    <table class="table small">
+      <thead><tr><th>Stand vom</th><th class="num">Größe</th><th></th></tr></thead>
+      <tbody>{% for s in sicherungen %}
+        <tr><td>{{ s.zeit }}</td><td class="num">{{ '%.1f' | format(s.mb) }} MB</td>
+          <td><a href="{{ url_for('backup_sicherung', datei=s.datei) }}">⬇ herunterladen</a></td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="muted-text">Noch keine – es wurde noch kein Backup eingespielt.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

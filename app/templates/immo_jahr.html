@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Jahresübersicht {{ jahr }} – {{ name }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='immobilien', rid=o.id) }}">🏡 {{ name }}</a> / Jahresübersicht {{ jahr }}</h1>
+  <div class="actions noprint">
+    <a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
+    {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr, format='csv') }}">⬇ CSV für Steuerberater</a>
+    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+  </div>
+</div>
+
+{% if o.rolle == 'selbst gemietet' %}
+<div class="flash info">Dieses Objekt ist gemietet – eine Steuer-Übersicht für Vermietung gibt es nur für eigene Objekte.</div>
+<section class="card">
+  <h2>Haushaltsnahe Dienstleistungen {{ jahr }} (§ 35a)</h2>
+  <p>{{ j.haushaltsnah | money or '0,00 €' }} <small class="muted-text">aus den erhaltenen Nebenkostenabrechnungen für {{ jahr }}</small></p>
+  <p class="help">Der Betrag steht meist auf der Nebenkostenabrechnung des Vermieters und kann in der Steuererklärung angegeben werden. {{ ohne_gewaehr }}</p>
+</section>
+{% else %}
+
+<div class="tiles">
+  <div class="tile pos"><span>{{ j.ein_summe | money or '0,00 €' }}</span>Einnahmen {{ jahr }}</div>
+  <div class="tile"><span>{{ (j.wk_summe + (j.afa.betrag if j.afa else 0)) | money or '0,00 €' }}</span>Werbungskosten inkl. AfA</div>
+  <div class="tile {{ 'pos' if j.ergebnis >= 0 else 'accent' }}"><span>{{ j.ergebnis | money or '0,00 €' }}</span>{{ 'Überschuss (zu versteuern)' if j.ergebnis >= 0 else 'Verlust (mindert die Steuer)' }}</div>
+  {% if j.rendite %}<div class="tile"><span>{{ '%.1f' | format(j.rendite) | replace('.', ',') }} %</span>Bruttomietrendite<small>Jahreskaltmiete ÷ Kaufpreis</small></div>{% endif %}
+  {% if o.rolle == 'vermietet' %}<div class="tile {{ 'warn' if j.cashflow < 0 }}"><span>{{ j.cashflow | money or '0,00 €' }}</span>Cashflow {{ jahr }}<small>Einnahmen − Kosten − Darlehensraten</small></div>{% endif %}
+</div>
+
+{% for h in j.hinweise %}<div class="flash info">{{ h }}</div>{% endfor %}
+
+<div class="grid2">
+<section class="card flush">
+  <h2 class="pad">Einnahmen <small class="muted-text">(Anlage V, Zeilen „Mieteinnahmen“ und „Umlagen“)</small></h2>
+  <table class="table">
+    <tbody>
+      {% for e in j.einnahmen %}
+      <tr><td>{{ e.mv.partei }}{% if e.mv.einheit %} · {{ e.mv.einheit }}{% endif %} <small class="muted-text">{{ e.monate }} Monate{{ ', laut Vertrag' if e.geschaetzt }}</small></td>
+        <td class="num nowrap">{{ (e.kalt + e.umlage) | money }}</td></tr>
+      {% endfor %}
+      <tr><td>Mieteinnahmen (Kaltmiete)</td><td class="num nowrap">{{ j.kalt | money or '0,00 €' }}</td></tr>
+      <tr><td>Umlagen (Neben- und Heizkosten-Vorauszahlungen)</td><td class="num nowrap">{{ j.umlage | money or '0,00 €' }}</td></tr>
+      {% if j.nk_saldo %}<tr><td>Nachzahlungen (+) / Erstattungen (−) aus Nebenkostenabrechnungen</td><td class="num nowrap">{{ j.nk_saldo | money }}</td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><td><strong>Summe Einnahmen</strong></td><td class="num nowrap"><strong>{{ j.ein_summe | money or '0,00 €' }}</strong></td></tr></tfoot>
+  </table>
+</section>
+
+<section class="card flush">
+  <h2 class="pad">Werbungskosten <small class="muted-text">(bezahlt in {{ jahr }})</small></h2>
+  <table class="table">
+    <tbody>
+      {% for titel, posten in j.wk %}
+      <tr class="gruppe"><td colspan="2"><strong>{{ titel }}</strong></td></tr>
+      {% for name_, betrag in posten %}<tr><td>{{ name_ }}</td><td class="num nowrap">{{ betrag | money }}</td></tr>{% endfor %}
+      {% endfor %}
+      {% if j.afa %}
+      <tr class="gruppe"><td colspan="2"><strong>Abschreibung (AfA)</strong></td></tr>
+      <tr><td>{{ j.afa.satz | string | replace('.', ',') }} % von {{ j.afa.basis | money }} Gebäudewert{% if j.afa.anteilig %} – im Kaufjahr {{ j.afa.monate }} von 12 Monaten{% endif %}
+        <br><small class="muted-text">danach noch abzuschreiben: {{ j.afa.rest | money }}</small></td><td class="num nowrap">{{ j.afa.betrag | money }}</td></tr>
+      {% endif %}
+      {% if not j.wk and not j.afa %}<tr><td colspan="2" class="empty">Keine Kosten für {{ jahr }} erfasst.</td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><td><strong>Summe Werbungskosten</strong></td><td class="num nowrap"><strong>{{ (j.wk_summe + (j.afa.betrag if j.afa else 0)) | money or '0,00 €' }}</strong></td></tr></tfoot>
+  </table>
+</section>
+</div>
+
+<section class="card">
+  <h2>Ergebnis {{ jahr }}</h2>
+  <dl class="fields compact">
+    <div><dt>Einnahmen</dt><dd>{{ j.ein_summe | money or '0,00 €' }}</dd></div>
+    <div><dt>− Werbungskosten</dt><dd>{{ j.wk_summe | money or '0,00 €' }}</dd></div>
+    <div><dt>− Abschreibung</dt><dd>{{ (j.afa.betrag if j.afa else 0) | money or '0,00 €' }}</dd></div>
+    <div class="{{ 'pos' if j.ergebnis >= 0 else 'neg' }}"><dt>= {{ 'Überschuss' if j.ergebnis >= 0 else 'Verlust' }}</dt><dd>{{ j.ergebnis | money or '0,00 €' }}</dd></div>
+  </dl>
+  {% if j.pruefen %}
+  <h3>Bitte prüfen (nicht mitgerechnet)</h3>
+  <ul class="plain">{% for k in j.pruefen %}<li><a href="{{ url_for('entity_detail', entity='immo_kosten', rid=k.id) }}">{{ k.beschreibung or k.kategorie }}</a> – {{ k.betrag | money }} ({{ k.datum | date }})</li>{% endfor %}</ul>
+  <p class="help">Modernisierungen und Anschaffungen sind oft nicht sofort absetzbar, sondern werden über die Jahre abgeschrieben. In den ersten drei Jahren nach dem Kauf gilt außerdem die 15-%-Grenze für Renovierungen. Das klärt am besten der Steuerberater.</p>
+  {% endif %}
+  {% if j.nicht_absetzbar %}
+  <p class="help">Nicht absetzbar und darum nicht enthalten: Tilgung {{ j.nicht_absetzbar | map(attribute='betrag') | map('float') | sum | money }}.</p>
+  {% endif %}
+  {% if j.haushaltsnah %}
+  <p><strong>Haushaltsnahe Dienstleistungen / Handwerker (§ 35a):</strong> {{ j.haushaltsnah | money }}
+    <br><small class="muted-text">Gilt nur für das selbst bewohnte Zuhause.</small></p>
+  {% endif %}
+  <p class="help">{{ ohne_gewaehr }} Einnahmen und Kosten zählen in dem Jahr, in dem das Geld geflossen ist.</p>
+</section>
+{% endif %}
+{% endblock %}

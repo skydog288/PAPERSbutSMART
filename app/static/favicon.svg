@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><g id="chip">
+  <!-- Pins -->
+  <g stroke="#F28C28" stroke-width="9" stroke-linecap="round">
+    <line x1="70" y1="20" x2="70" y2="44"/><line x1="100" y1="20" x2="100" y2="44"/><line x1="130" y1="20" x2="130" y2="44"/>
+    <line x1="70" y1="156" x2="70" y2="180"/><line x1="100" y1="156" x2="100" y2="180"/><line x1="130" y1="156" x2="130" y2="180"/>
+    <line x1="20" y1="70" x2="44" y2="70"/><line x1="20" y1="100" x2="44" y2="100"/><line x1="20" y1="130" x2="44" y2="130"/>
+    <line x1="156" y1="70" x2="180" y2="70"/><line x1="156" y1="100" x2="180" y2="100"/><line x1="156" y1="130" x2="180" y2="130"/>
+  </g>
+  <!-- Gehäuse -->
+  <rect x="44" y="44" width="112" height="112" rx="16" fill="#1F3A5F" stroke="#F28C28" stroke-width="8"/>
+  <!-- Glühbirne -->
+  <path d="M100 66 C82 66 70 80 70 96 C70 107 76 114 82 120 C85 123 86 126 86 130 L114 130 C114 126 115 123 118 120 C124 114 130 107 130 96 C130 80 118 66 100 66 Z" fill="#F28C28"/>
+  <rect x="87" y="134" width="26" height="6" rx="3" fill="#ffffff"/>
+  <rect x="90" y="143" width="20" height="5" rx="2.5" fill="#ffffff"/>
+</g>
+</svg>

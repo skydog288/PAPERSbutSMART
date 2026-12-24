@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Versicherungen{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🛡 Versicherungen <small class="count">{{ vers|length }}</small></h1>
+  <div class="actions">
+    {% if perm('schaeden', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='schaeden') }}">+ Schadenfall</a>{% endif %}
+    {% if perm('vertraege', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='vertraege', kategorie='Versicherung') }}">+ Versicherung</a>{% endif %}
+  </div>
+</div>
+
+<div class="tiles">
+  <div class="tile accent"><span>{{ jahr | money or '0,00 €' }}</span>Beiträge pro Jahr<small>{{ (jahr / 12) | money ~ ' pro Monat' if jahr else '' }}</small></div>
+  <div class="tile"><span>{{ vers|length }}</span>Versicherungen</div>
+  <a class="tile {{ 'warn' if offen }}" href="{{ url_for('entity_list', entity='schaeden') }}"><span>{{ offen|length }}</span>Offene Schadenfälle</a>
+  {% set luecken = check | selectattr('status', 'in', ['fehlt', 'doppelt']) | list %}
+  <div class="tile {{ 'warn' if luecken }}"><span>{{ luecken|length }}</span>Hinweise im Check</div>
+</div>
+
+<section class="card">
+  <h2>🔍 Lückencheck</h2>
+  <table class="table check">
+    <tbody>{% for c in check %}
+      <tr class="{{ 'warn' if c.status in ('fehlt', 'doppelt') }}">
+        <td class="nowrap"><span class="ampel {{ c.status }}">{{ {'ok': '✓ vorhanden', 'fehlt': '✕ fehlt', 'pruefen': '? prüfen', 'doppelt': '⚠ doppelt?', 'info': 'ℹ Hinweis'}[c.status] }}</span></td>
+        <td><strong>{{ c.sparte }}</strong> <small class="muted-text">· {{ c.stufe }}</small><br><small>{{ c.text }}</small></td>
+        <td class="col-fz">{% for v in c.vertraege %}<a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{{ '' if loop.last else ', ' }}{% endfor %}
+          {% if not c.vertraege and perm('vertraege', 2) %}<a class="muted-text" href="{{ url_for('entity_edit', entity='vertraege', kategorie='Versicherung', sparte=c.sparte) }}">+ erfassen</a>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="help">Allgemeine Orientierung, keine Beratung: Ob eine Versicherung sinnvoll ist, hängt von eurer Lage ab. Unabhängigen Rat gibt es z. B. bei der Verbraucherzentrale. Der Check kennt nur Verträge, bei denen eine <strong>Sparte</strong> eingetragen ist.</p>
+</section>
+
+<section class="card flush">
+  <h2 class="pad">Alle Versicherungen</h2>
+  <table class="table clickable">
+    <thead><tr><th>Sparte</th><th>Versicherung</th><th>Versichert ist</th><th>Inhaber</th><th class="num">pro Jahr</th><th class="num">SB</th><th>Kündigen bis</th><th>Schaden-Hotline</th></tr></thead>
+    <tbody>{% for v in vers %}
+      <tr data-href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}" class="{{ 'warn' if v._calc.tage is not none and v.status == 'aktiv' and 0 <= v._calc.tage <= warn_days }}">
+        <td>{{ v.sparte or '–' }}</td>
+        <td><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{% if v.sichtbarkeit == PRIVAT %} 🔒{% endif %}</td>
+        <td>{{ v.versicherte or '' }}</td>
+        <td>{{ names.personen.get(v.person_id, '') }}</td>
+        <td class="num nowrap">{{ (v._monat * 12) | money }}</td>
+        <td class="num nowrap">{{ v.selbstbeteiligung | money }}</td>
+        <td class="nowrap">{{ v._calc.kuendigen_bis | date }}</td>
+        <td class="nowrap">{{ v.schadenhotline or v.hotline or '' }}</td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="empty">Noch keine Versicherungen. Lege sie als Vertrag mit Kategorie „Versicherung“ an.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if ohne_sparte %}<p class="help">{{ ohne_sparte|length }} Versicherung(en) ohne Sparte – für den Check bitte die Sparte eintragen: {% for v in ohne_sparte %}<a href="{{ url_for('entity_edit', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{{ '' if loop.last else ', ' }}{% endfor %}</p>{% endif %}
+
+{% if offen %}
+<section class="card">
+  <h2>💥 Offene Schadenfälle</h2>
+  <ul class="plain">{% for sch in offen %}
+    <li><a href="{{ url_for('entity_detail', entity='schaeden', rid=sch.id) }}">{{ sch.titel }}</a> – {{ sch.datum | date }} · {{ names.vertraege.get(sch.vertrag_id, '') }} · <span class="badge">{{ sch.status }}</span>
+      {% if sch.wiedervorlage %}<small class="muted-text">nachfragen am {{ sch.wiedervorlage | date }}</small>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,55 @@
+# Automatische Prüfung: läuft bei jedem Pull Request und bei jeder Änderung auf main
+name: Prüfung
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Rauchtest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Abhängigkeiten installieren
+        run: pip install -r requirements.txt
+      - name: Python-Syntax prüfen
+        run: python -m py_compile app/*.py tests/*.py
+      - name: Rauchtest (App starten, Seiten, Verträge, Fristen, Rechte, „nur für mich“)
+        run: python tests/smoke_test.py
+
+      - name: Datenschutz-Prüfung (keine persönlichen Daten im Repo)
+        run: python tests/datenschutz_check.py
+
+  docker:
+    name: Docker-Image bauen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker-compose.yml prüfen (mit und ohne .env)
+        run: |
+          docker compose config -q
+          cp .env.example .env && docker compose config -q && rm .env
+      - name: Image bauen
+        run: docker build -t papersbutsmart:test .
+      - name: Image enthält keine Daten, Tests oder Einstellungen
+        run: |
+          docker run --rm --entrypoint sh papersbutsmart:test -c \
+            'test ! -e /app/tests && test ! -e /app/.env && test -z "$(find /app /data -name "*.db" -o -name "*.key" -o -name __pycache__)"'
+      - name: Container starten und /health abfragen
+        run: |
+          docker run -d --name hp -p 8080:8080 -e ADMIN_PASSWORD=test12345678 papersbutsmart:test
+          for i in $(seq 1 30); do
+            curl -fs http://127.0.0.1:8080/health && exit 0
+            sleep 2
+          done
+          docker logs hp
+          exit 1

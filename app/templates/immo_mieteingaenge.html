@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Mieteingänge {{ jahr }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1><a class="crumb" href="{{ url_for('immobilien_uebersicht') }}">🏘 Immobilien</a> / Mieteingänge {{ jahr }}</h1>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('immobilien_mieteingaenge', jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
+    {% if jahr != heute.year %}<a class="btn ghost" href="{{ url_for('immobilien_mieteingaenge') }}">Aktuelles Jahr</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('immobilien_mieteingaenge', jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>
+  </div>
+</div>
+
+{% if zeilen %}
+<div class="card flush planwrap">
+  <table class="table mietgrid">
+    <thead><tr><th>Mieter</th>{% for m in monate %}<th class="num">{{ m }}</th>{% endfor %}<th class="num">Soll</th><th class="num">Eingegangen</th></tr></thead>
+    <tbody>{% for z in zeilen %}
+      <tr>
+        <td class="nowrap"><a href="{{ url_for('entity_detail', entity='mietverhaeltnisse', rid=z.mv.id) }}">{{ z.mv.partei }}</a><br>
+          <small class="muted-text">{{ names.immobilien.get(z.mv.immobilie_id, '') }}{% if z.mv.einheit %} · {{ z.mv.einheit }}{% endif %} · {{ z.mv._warm | money }}</small></td>
+        {% for c in z.zellen %}
+        <td class="mz {{ c.klasse }}" title="{{ c.status }}{% if c.soll %} · Soll {{ c.soll | money }}{% endif %}">
+          {% if c.z %}
+            <a href="{{ url_for('entity_edit', entity='mietzahlungen', rid=c.z.id, next=request.full_path) }}">{{ '✓' if c.status == 'bezahlt' else c.status }}</a>
+            {% if c.kann_bearbeiten %}
+            <form method="post" action="{{ url_for('immobilien_mieteingang') }}" data-confirm="Mieteingang zurücksetzen?">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="mv" value="{{ z.mv.id }}">
+              <input type="hidden" name="monat" value="{{ c.monat }}"><input type="hidden" name="aktion" value="zuruecksetzen">
+              <input type="hidden" name="next" value="{{ request.full_path }}"><button class="linkbtn" title="Zurücksetzen">✕</button>
+            </form>
+            {% endif %}
+          {% elif c.soll and c.kann_bearbeiten %}
+            <form method="post" action="{{ url_for('immobilien_mieteingang') }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="mv" value="{{ z.mv.id }}">
+              <input type="hidden" name="monat" value="{{ c.monat }}"><input type="hidden" name="aktion" value="bezahlt">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="mzbtn" title="Als eingegangen markieren ({{ c.soll | money }})">{{ 'offen' if c.klasse == 'offen' else '·' }}</button>
+            </form>
+          {% elif c.soll %}{{ 'offen' if c.klasse == 'offen' else '·' }}
+          {% else %}–{% endif %}
+        </td>
+        {% endfor %}
+        <td class="num nowrap">{{ z.soll | money }}</td>
+        <td class="num nowrap {{ 'danger-text' if z.ist < z.soll and jahr < heute.year }}">{{ z.ist | money or '0,00 €' }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+<div class="legendbar">
+  <span><span class="chip mz ok">✓</span> eingegangen</span>
+  <span><span class="chip mz teil">teilweise</span> nur ein Teil</span>
+  <span><span class="chip mz offen">offen</span> fällig, noch nicht da</span>
+  <span><span class="chip mz zukunft">·</span> noch nicht fällig</span>
+</div>
+<p class="help">Klick auf „offen“ oder „·“ = Warmmiete in voller Höhe eingegangen. Weicht der Betrag ab, auf ✓ klicken und „Eingegangen (€)“ und Status anpassen. Die Zahlen fließen in die Jahresübersicht für die Steuer.</p>
+{% else %}
+<section class="card"><p class="muted-text">Für {{ jahr }} gibt es keine Mietverträge bei vermieteten Objekten.
+  Mietverträge legst du beim Objekt an (Rolle „vermietet“).</p></section>
+{% endif %}
+{% endblock %}

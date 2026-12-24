@@ -1,0 +1,62 @@
+{# Zusatzbereich auf der Detailseite eines Fahrzeugs (Modul KFZ) #}
+{% set x = extra.kfz %}
+{% set darf = can_edit and perm('kfz', 2) %}
+{% set aktiv = row.status == 'aktiv' %}
+
+<div class="tiles small">
+  <div class="tile"><span>{% if row._km is not none %}{{ 'ca. ' if x.km_ca }}{{ row._km | km }}{% else %}–{% endif %}</span>km-Stand
+    <small>{% if row._km_jahr %}≈ {{ row._km_jahr | km }} pro Jahr{% elif row._km is not none %}für die Fahrleistung fehlt ein älterer Stand{% else %}noch keiner erfasst{% endif %}</small></div>
+  {% if x.hu %}
+  <div class="tile {{ ('danger' if x.hu_tage < 0 else ('warn' if x.hu_tage <= warn_days)) if aktiv }}"><span>{{ x.hu | date }}</span>Nächste HU/AU
+    <small>{% if aktiv %}{{ 'überfällig' if x.hu_tage < 0 else ('heute' if x.hu_tage == 0 else 'in ' ~ x.hu_tage ~ ' Tagen') }}{% endif %}</small></div>
+  {% elif aktiv %}<div class="tile"><span>–</span>Nächste HU/AU<small>Monat von der Plakette eintragen</small></div>{% endif %}
+  {% if x.insp %}
+  <div class="tile {{ ('danger' if x.insp_tage < 0 else ('warn' if x.insp_tage <= warn_days)) if aktiv }}"><span>{{ 'ca. ' if x.insp_geschaetzt }}{{ x.insp | date }}</span>Nächste Inspektion
+    <small>{% if row.naechste_inspektion_km %}oder bei {{ row.naechste_inspektion_km | km }}{% if x.insp_geschaetzt %} – geschätzt aus der Fahrleistung{% endif %}{% endif %}</small></div>
+  {% endif %}
+  <div class="tile accent"><span>{{ row._monat | money or '0,00 €' }}</span>Kosten pro Monat
+    <small>{{ row._fix_monat | money or '0,00 €' }} fest + {{ row._laufend_monat | money or '0,00 €' }} Werkstatt/Tanken (Ø)</small></div>
+  {% if row._kosten_km %}<div class="tile"><span>{{ row._kosten_km | money }}</span>Kosten pro km<small>ca., alles zusammen</small></div>{% endif %}
+  {% if row._verbrauch %}<div class="tile"><span>{{ row._verbrauch | zahl }} {{ x.einheit }}</span>Ø Verbrauch auf 100 km<small>aus dem Tankbuch</small></div>{% endif %}
+  {% if x.verlust is not none %}<div class="tile"><span>{{ x.verlust | money }}</span>Wertverlust<small>{{ (x.verlust_jahr | money ~ ' pro Jahr') if x.verlust_jahr else 'seit dem Kauf' }}</small></div>{% endif %}
+  {% if x.reifenwechsel %}{% set rt = (x.reifenwechsel[0] | tage) %}
+  <div class="tile {{ 'warn' if rt <= 30 }}"><span>{{ x.reifenwechsel[0] | date }}</span>{{ x.reifenwechsel[1] }}<small>{% if x.montiert %}montiert: {{ x.montiert.bezeichnung }}{% else %}Faustregel: von O bis O (Oktober bis Ostern){% endif %}</small></div>
+  {% endif %}
+</div>
+
+{% if x.ohne_versicherung %}<div class="flash info">Für dieses Fahrzeug ist noch keine <strong>Versicherung</strong> verknüpft. Die Kfz-Haftpflicht als Vertrag anlegen und „Gehört zu Fahrzeug“ wählen – dann steht sie auch im Notfallordner.</div>{% endif %}
+{% if row._mehr_als_versichert %}<div class="flash error">Ihr fahrt etwa {{ row._km_jahr | km }} im Jahr, bei der Versicherung sind {{ row.fahrleistung_versicherung | km }} angegeben. Bitte die Fahrleistung bei der Versicherung anpassen – sonst kann es im Schadenfall Ärger geben.</div>{% endif %}
+{% for r in x.reifen_wenig %}<div class="flash error">🛞 {{ r.bezeichnung }}: nur noch {{ r.profil_mm | zahl }} mm Profil – empfohlen sind bei {{ r.saison }}reifen mindestens {{ '4' if r.saison != 'Sommer' else '3' }} mm.</div>{% endfor %}
+
+<div class="card immo-aktionen">
+  {% if darf %}
+  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_tanken', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">⛽ + Tanken</a>
+  <a class="btn" href="{{ url_for('entity_edit', entity='kfz_werkstatt', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, datum=today_iso, next=request.path) }}">🔧 + Werkstatt / HU</a>
+  <a class="btn ghost" href="{{ url_for('entity_edit', entity='kfz_reifen', fahrzeug_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">🛞 + Reifensatz</a>
+  {% if perm('vertraege', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', fahrzeug_id=row.id, kategorie='KFZ', sparte='Kfz-Haftpflicht / Kasko', person_id=row.person_id or '', versicherte=row.kennzeichen or '', zahlweise='jährlich') }}">+ Versicherung</a>
+  <a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', fahrzeug_id=row.id, kategorie='KFZ', person_id=row.person_id or '') }}">+ Vertrag (Leasing, Finanzierung …)</a>{% endif %}
+  {% if perm('termine', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', fahrzeug_id=row.id, kategorie='Fahrzeug', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Termin</a>{% endif %}
+  {% if aktiv %}
+  <form class="inline kmform" method="post" action="{{ url_for('kfz_km', fid=row.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <input type="text" inputmode="numeric" name="km" placeholder="neuer km-Stand" aria-label="Neuer km-Stand">
+    <button class="btn small">km speichern</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  <p class="help">Nach HU oder Inspektion einfach einen Werkstatt-Eintrag anlegen – das Portal setzt die nächsten Termine im Fahrzeug selbst. Rechnungen aus Paperless lassen sich am Werkstatt-Eintrag verknüpfen.</p>
+</div>
+
+{% if x.jahreskosten %}
+<section class="card flush">
+  <h2 class="pad">📊 Laufende Kosten je Jahr</h2>
+  <table class="table">
+    <thead><tr><th>Jahr</th><th class="num">Werkstatt</th><th class="num">Tanken / Laden</th><th class="num">Zusammen</th></tr></thead>
+    <tbody>{% for j in x.jahreskosten %}
+      <tr><td>{{ j.jahr }}</td><td class="num nowrap">{{ j.werkstatt | money or '–' }}</td><td class="num nowrap">{{ j.tanken | money or '–' }}</td><td class="num nowrap"><strong>{{ j.summe | money or '–' }}</strong></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="help pad pad-b">Feste Kosten kommen dazu: Verträge {{ row._vertraege_monat | money or '0,00 €' }} und Kfz-Steuer {{ row._steuer_monat | money or '0,00 €' }} pro Monat.</p>
+</section>
+{% endif %}

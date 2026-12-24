@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_rechte.html" import matrix %}
+{% block title %}Rechte {{ u.username }}{% endblock %}
+{% block content %}
+<div class="pagehead"><h1><a class="crumb" href="{{ url_for('users') }}">🔑 Benutzer</a> / {{ u.username }}</h1></div>
+<form class="card form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="formgrid">
+    <label class="wide"><span>E-Mail-Adresse</span>
+      <input type="email" name="email" value="{{ u.email or '' }}" autocomplete="off" placeholder="name@beispiel.de">
+      <small class="help">Für Fristen-Benachrichtigungen und „Passwort vergessen“. Der Benutzer kann sie auch selbst unter „Mein Konto“ ändern.</small>
+    </label>
+  </div>
+  {{ matrix(perm_modules, perm_labels, vorlagen, admin=r.admin, mods=r.mods, person_id=u.person_id, personen=personen) }}
+  {% if not u.rechte and u.role in ('editor', 'viewer') %}<p class="help">Dieser Benutzer stammt aus einer älteren Version; seine bisherige Rolle („{{ ROLES[u.role] }}“) gilt bis zum Speichern für alle Module.</p>{% endif %}
+  <div class="formactions"><button class="btn primary">Speichern</button><a class="btn ghost" href="{{ url_for('users') }}">Abbrechen</a></div>
+</form>
+{% endblock %}

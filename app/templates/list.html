@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ ent.title }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>{{ ent.icon }} {{ ent.title }} <small class="count">{{ table|length }}</small></h1>
+  <div class="actions">
+    <details class="mehr">
+      <summary class="btn ghost" title="Export und Import">⋯ Mehr</summary>
+      <div class="mehr-liste">
+        <a href="{{ url_for('export_csv', entity=entity) }}">⬇ Als CSV-Datei exportieren</a>
+        {% if can_edit %}
+        {% if ent.fields | selectattr('type', 'equalto', 'secret') | list %}
+        <a data-confirm="Der Export enthält verschlüsselte Felder im Klartext. Datei sicher aufbewahren! Fortfahren?" href="{{ url_for('export_csv', entity=entity, geheim=1) }}">⬇ Export inkl. geschützter Felder</a>
+        {% endif %}
+        {% if perm(ent.module, 2) %}<a href="{{ url_for('import_csv', entity=entity) }}">⬆ Aus CSV-Datei importieren</a>{% endif %}
+        {% endif %}
+      </div>
+    </details>
+    {% if can_edit %}<a class="btn primary" href="{{ url_for('entity_edit', entity=entity) }}">+ {{ ent.singular }}</a>{% endif %}
+  </div>
+</div>
+
+<form class="filterbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="In {{ ent.title }} filtern …">
+  {% if kategorie_opts %}
+  <select name="kategorie" data-autosubmit>
+    <option value="">Alle Kategorien</option>
+    {% for o in kategorie_opts %}<option {{ 'selected' if o == kategorie }}>{{ o }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% if status_opts %}
+  <select name="status" data-autosubmit>
+    <option value="">Alle Status</option>
+    {% for o in status_opts %}<option {{ 'selected' if o == status }}>{{ o }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <button class="btn">Filtern</button>
+  {% if q or status or kategorie %}<a class="btn ghost" href="{{ url_for('entity_list', entity=entity) }}">Zurücksetzen</a>{% endif %}
+</form>
+
+<div class="card flush">
+<table class="table clickable karten">
+  <thead><tr>
+    {% for c in ent.list_cols %}
+      {% set label = COMPUTED_LABELS[c] if c.startswith('_') else fm[c].label %}
+      {% set sortable = c not in ('_vertraege', '_belege', '_wiederholung') %}
+      <th class="{{ 'num' if c in ('_monatlich', '_betrag') }}">{% if sortable %}<a href="{{ url_for('entity_list', entity=entity, q=q, status=status, kategorie=kategorie, sort=c, dir='asc' if (sort == c and desc) or sort != c else 'desc') }}">{{ label }}{% if sort == c %} {{ '▼' if desc else '▲' }}{% endif %}</a>{% else %}{{ label }}{% endif %}</th>
+    {% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for row, cells, cls in table %}
+    <tr class="{{ cls }}" data-href="{{ url_for('entity_detail', entity=entity, rid=row.id) }}">
+      {% for v in cells %}{% set c = ent.list_cols[loop.index0] %}<td class="{{ 'num nowrap' if c in ('_monatlich', '_betrag') }}" data-label="{{ COMPUTED_LABELS[c] if c.startswith('_') else fm[c].label }}">{% if loop.first %}<a href="{{ url_for('entity_detail', entity=entity, rid=row.id) }}">{{ v or '–' }}</a>{% if row.sichtbarkeit == PRIVAT %} <span class="badge privat" title="Nur für dich sichtbar">🔒</span>{% endif %}{% else %}{{ v }}{% endif %}</td>{% endfor %}
+    </tr>
+  {% else %}
+    <tr><td colspan="{{ ent.list_cols|length }}" class="empty">Keine Einträge{% if q or status or kategorie %} für diesen Filter{% endif %}.
+      {% if can_edit and not q %}<a href="{{ url_for('entity_edit', entity=entity) }}">Jetzt anlegen</a>{% if perm(ent.module, 2) %} oder <a href="{{ url_for('import_csv', entity=entity) }}">aus CSV importieren</a>{% endif %}.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if summe is not none and table %}
+  <tfoot><tr><td colspan="{{ ent.list_cols|length }}" class="sumrow">Laufende Kosten der angezeigten Verträge: <strong>{{ summe | money or '0,00 €' }}</strong> pro Monat · <strong>{{ (summe * 12) | money or '0,00 €' }}</strong> pro Jahr</td></tr></tfoot>
+  {% endif %}
+</table>
+</div>
+{% if gekuerzt %}<p class="help">Angezeigt werden die neuesten {{ table|length }} Einträge – {{ gekuerzt }} ältere sind ausgeblendet. Mit dem Suchfeld oder einem Filter findest du alle.</p>{% endif %}
+{% if entity == 'vertraege' %}<p class="legend"><span class="lg warn"></span> Kündigungsfrist endet in den nächsten {{ WARN_DAYS }} Tagen · <span class="lg danger"></span> überfällig · 🔒 nur für dich sichtbar</p>{% endif %}
+{% endblock %}

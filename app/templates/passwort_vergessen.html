@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Passwort vergessen{% endblock %}
+{% block public %}
+<div class="login-wrap">
+  <form class="card login" method="post">
+    <img class="login-logo" src="{{ url_for('branding_file', name='logo.png') }}" alt="{{ BRAND_NAME }}">
+    <h1>Passwort vergessen</h1>
+    <p class="muted-text">Gib deinen Benutzernamen oder deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.</p>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Benutzername oder E-Mail<input name="name" autocomplete="username" autofocus required></label>
+    <button class="btn primary wide">Link anfordern</button>
+    <p class="login-link"><a href="{{ url_for('login') }}">Zurück zur Anmeldung</a></p>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Protokoll{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>📜 Protokoll</h1></div>
+<form class="filterbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Benutzer, Aktion, Detail …">
+  <button class="btn">Filtern</button>
+</form>
+<div class="card flush">
+<table class="table small">
+  <thead><tr><th>Zeit</th><th>Benutzer</th><th>IP</th><th>Aktion</th><th>Objekt</th><th>Detail</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr class="{{ 'warn' if r.action in ('Angezeigt', 'Export inkl. geschützter Felder') else ('danger' if r.action == 'Login fehlgeschlagen') }}">
+    <td class="nowrap">{{ r.ts | replace('T', ' ') }}</td>
+    <td>{{ r.username }}</td>
+    <td>{{ r.ip }}</td>
+    <td>{{ r.action }}</td>
+    <td>{% if r.entity and r.entity_id %}<a href="{{ url_for('entity_detail', entity=r.entity, rid=r.entity_id) }}">{{ ENTITIES[r.entity].singular if r.entity in ENTITIES else r.entity }} #{{ r.entity_id }}</a>{% elif r.entity %}{{ ENTITIES[r.entity].title if r.entity in ENTITIES else r.entity }}{% endif %}</td>
+    <td class="detail">{{ r.detail or '' }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="empty">Keine Einträge.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="help">Die letzten 1000 Einträge. Gelb = geschütztes Feld angezeigt oder exportiert, rot = fehlgeschlagene Anmeldung.</p>
+{% endblock %}

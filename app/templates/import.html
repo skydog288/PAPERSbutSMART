@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Import {{ ent.title }}{% endblock %}
+{% block content %}
+<div class="pagehead"><h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon }} {{ ent.title }}</a> / CSV-Import</h1></div>
+
+{% if report %}
+<div class="card">
+  <h2>Ergebnis</h2>
+  <p><strong>{{ report.ok }}</strong> Datensätze importiert.</p>
+  {% if report.unknown %}<p class="muted-text">Ignorierte Spalten: {{ report.unknown | join(', ') }}</p>{% endif %}
+  {% if report.errors %}<ul class="plain small">{% for e in report.errors %}<li>⚠ {{ e }}</li>{% endfor %}</ul>{% endif %}
+  <a class="btn primary" href="{{ url_for('entity_list', entity=entity) }}">Zur Liste</a>
+</div>
+{% endif %}
+
+<form class="card form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <p>CSV-Datei (z. B. aus Excel „Speichern unter → CSV (Trennzeichen-getrennt)“). Die erste Zeile muss die Spaltenüberschriften enthalten.
+     Erkannt werden die Feldnamen, wie sie in der Maske stehen.</p>
+  <p><a class="btn ghost" href="{{ url_for('import_template', entity=entity) }}">⬇ Leere Vorlage herunterladen</a></p>
+  <p class="help">Spalten: {{ ent.fields | map(attribute='label') | join(' · ') }}</p>
+  <p class="help">Zuordnungen (z. B. „Vertragsinhaber“) werden über den Anzeigenamen gefunden – bei Personen „Vorname Nachname“, bei Verträgen „Bezeichnung · Anbieter“. Darum zuerst Haushaltsmitglieder anlegen, dann Verträge, dann Termine. Datumsformat 31.12.2026 oder 2026-12-31, Beträge wie 12,50. Die Spalte „Sichtbar für“ leer lassen = gemeinsam.</p>
+  <label><span>Datei</span><input type="file" name="datei" accept=".csv,text/csv" required></label>
+  <div class="formactions"><button class="btn primary">Importieren</button></div>
+</form>
+{% endblock %}

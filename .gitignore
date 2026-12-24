@@ -1,0 +1,14 @@
+# Laufzeitdaten und Schlüssel – gehören NICHT ins Repo
+data/
+*.db
+*.key
+*.token
+__pycache__/
+*.pyc
+.env
+
+# eigene Einstellungen auf dem Server
+docker-compose.override.yml
+
+# eigene Suchbegriffe für die Datenschutz-Prüfung (echte Namen usw.) – nie einchecken
+.datenschutz-sperrliste

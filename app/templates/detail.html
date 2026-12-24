@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1><a class="crumb" href="{{ url_for('entity_list', entity=entity) }}">{{ ent.icon }} {{ ent.title }}</a> / {{ title }}
+    {% if row.sichtbarkeit == PRIVAT %}<span class="badge privat" title="Nur für dich sichtbar">🔒 nur für mich</span>{% endif %}</h1>
+  <div class="actions">
+    {% if entity == 'einkommen' and row.mitarbeiterportal | safe_url %}<a class="btn" href="{{ row.mitarbeiterportal | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Mitarbeiterportal</a>{% endif %}
+    {% if entity == 'konten' and row.onlinebanking | safe_url %}<a class="btn" href="{{ row.onlinebanking | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Online-Banking</a>{% endif %}
+    {% if entity in ('vertraege', 'konten', 'einkommen', 'fahrzeuge') %}
+      {% if row.bitwarden | safe_url %}<a class="btn" href="{{ row.bitwarden | safe_url }}" target="_blank" rel="noopener noreferrer">🔑 In Bitwarden öffnen</a>{% endif %}
+      {% if row.kundenportal | safe_url %}<a class="btn" href="{{ row.kundenportal | safe_url }}" target="_blank" rel="noopener noreferrer">🌐 Kundenportal</a>{% endif %}
+    {% endif %}
+    {% if can_edit %}
+    {% if entity == 'vertraege' and (row.sparte or row.kategorie == 'Versicherung') and perm('schaeden', 2) %}
+      <a class="btn ghost" href="{{ url_for('entity_edit', entity='schaeden', vertrag_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Schadenfall</a>
+    {% endif %}
+    {% if entity == 'vertraege' and perm('termine', 2) %}
+      <a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', vertrag_id=row.id, kategorie='Vertrag', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Termin</a>
+    {% elif entity == 'konten' and perm('vertraege', 2) %}
+      <a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', konto_id=row.id, person_id=row.person_id or '') }}">+ Vertrag mit diesem Konto</a>
+    {% elif entity == 'personen' %}
+      {% if perm('vertraege', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='vertraege', person_id=row.id) }}">+ Vertrag</a>{% endif %}
+      {% if perm('termine', 2) %}<a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', person_id=row.id, next=request.path) }}">+ Termin</a>{% endif %}
+    {% endif %}
+    <a class="btn primary" href="{{ url_for('entity_edit', entity=entity, rid=row.id) }}">✏️ Bearbeiten</a>
+    <details class="mehr">
+      <summary class="btn ghost" title="Weitere Aktionen">⋯</summary>
+      <div class="mehr-liste">
+        <form method="post" action="{{ url_for('entity_delete', entity=entity, rid=row.id) }}" data-confirm="{{ ent.singular }} „{{ title }}“ wirklich löschen? {{ cascade_hinweis }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="danger-text">🗑 {{ ent.singular }} löschen</button>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</div>
+
+{% if entity == 'vertraege' %}{% set c = extra.calc %}
+<div class="tiles small">
+  <div class="tile"><span>{{ c.ende | date or '–' }}</span>{{ 'Läuft bis' if c.endet_selbst or row.status == 'gekündigt' else 'Laufzeit bis' }}</div>
+  {% if c.endet_selbst %}
+  <div class="tile"><span>–</span>Kündigung<small>nicht nötig, endet von selbst</small></div>
+  {% elif row.status == 'gekündigt' %}
+  <div class="tile"><span>✓</span>Gekündigt<small>{{ 'zum ' ~ (row.gekuendigt_zum | date) if row.gekuendigt_zum else 'Datum fehlt' }}</small></div>
+  {% else %}
+  <div class="tile {{ 'danger' if c.tage is not none and c.tage < 0 else ('warn' if c.tage is not none and c.tage <= warn_days) }}">
+    <span>{{ c.kuendigen_bis | date or '–' }}</span>Kündigen spätestens
+    {% if c.tage is not none and row.status == 'aktiv' %}<small>{{ 'heute' if c.tage == 0 else ('vor ' ~ (-c.tage) ~ ' Tagen' if c.tage < 0 else 'in ' ~ c.tage ~ ' Tagen') }}</small>{% endif %}
+  </div>
+  {% endif %}
+  <div class="tile"><span>{{ row.beitrag | money or '–' }}</span>Beitrag{% if row.zahlweise %}<small>{{ row.zahlweise }}</small>{% endif %}</div>
+  <div class="tile accent"><span>{{ extra.monat | money or '–' }}</span>pro Monat<small>{{ (extra.monat * 12) | money ~ ' pro Jahr' if extra.monat else '' }}</small></div>
+  {% if extra.rest %}{% set r = extra.rest %}
+  <div class="tile"><span>{{ 'ca. ' if r.geschaetzt }}{{ r.summe | money or '0,00 €' }}</span>Noch zu zahlen bis {{ r.ende | date }}
+    <small>{{ r.anzahl }} Zahlung{{ 'en' if r.anzahl != 1 }} à {{ row.beitrag | money }}{% if not c.endet_selbst and row.status == 'aktiv' %} · verlängert sich ohne Kündigung{% endif %}</small></div>
+  {% endif %}
+</div>
+{% if not c.ende and row.status == 'aktiv' %}<div class="flash info">Für die Kündigungsfrist bitte <strong>Vertragsbeginn</strong> (oder ein festes Laufzeitende) eintragen.</div>{% endif %}
+{% endif %}
+
+{% if extra.konto %}{% set k = extra.konto %}
+<div class="tiles small">
+  {% if k.ein %}<div class="tile pos"><span>{{ k.ein | money }}</span>Gehaltseingang pro Monat<small>Ø inkl. Sonderzahlungen</small></div>{% endif %}
+  <div class="tile accent"><span>{{ k.monat | money or '0,00 €' }}</span>Abbuchungen pro Monat<small>{{ (k.monat * 12) | money ~ ' pro Jahr' if k.monat else 'keine laufenden Verträge' }}</small></div>
+  <div class="tile"><span>{{ k.abb | length }}</span>Verträge buchen hier ab</div>
+  <div class="tile"><span>{{ k.gebuehr | money or '0,00 €' }}</span>Kontoführung pro Monat</div>
+  {% if row.karte_gueltig_bis %}{% set kt = (row.karte_gueltig_bis | tage) %}
+  <div class="tile {{ 'danger' if kt < 0 else ('warn' if kt <= warn_days) }}"><span>{{ row.karte_gueltig_bis | date }}</span>Karte gültig bis
+    <small>{{ 'abgelaufen' if kt < 0 else 'noch ' ~ kt ~ ' Tage' }}</small></div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if extra.einkommen %}{% set e = extra.einkommen %}
+<div class="tiles small">
+  <div class="tile pos"><span>{{ e.netto | money or '–' }}</span>netto pro Monat (Ø)<small>{{ (e.netto * 12) | money ~ ' im Jahr' if e.netto else ('beendet' if row.status == 'beendet' else 'Netto fehlt') }}</small></div>
+  <div class="tile"><span>{{ e.brutto | money or '–' }}</span>brutto pro Monat (Ø)<small>{{ row.gehaelter_jahr | replace('.', ',') ~ ' Gehälter' if row.gehaelter_jahr }}</small></div>
+  {% for feld, label in [('probezeit_bis', 'Probezeit bis'), ('befristet_bis', 'Befristet bis'), ('ende', 'Endet am')] if row[feld] %}{% set t = (row[feld] | tage) %}
+  <div class="tile {{ 'warn' if 0 <= t <= warn_days }}"><span>{{ row[feld] | date }}</span>{{ label }}<small>{{ 'vorbei' if t < 0 else 'in ' ~ t ~ ' Tagen' }}</small></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if extra.termin %}{% set t = extra.termin %}
+<div class="card pruefbox {{ 'muted' if row.status == 'erledigt' else ('danger' if t.tage is not none and t.tage < 0 else ('warn' if t.tage is not none and t.tage <= warn_days)) }}">
+  <div class="pruefinfo">
+    <strong>Fällig:</strong> {{ row.datum | date }}
+    {% if row.status == 'erledigt' %}<span class="badge ok">erledigt</span>
+    {% elif t.tage is not none %}<span class="badge">{{ 'überfällig' if t.tage < 0 else ('heute' if t.tage == 0 else 'in ' ~ t.tage ~ ' Tagen') }}</span>{% endif %}
+    {% if t.intervall %}<small class="muted-text"> · wiederholt sich alle {{ t.intervall }} Monate</small>{% endif %}
+  </div>
+  {% if can_edit and row.status != 'erledigt' %}
+  <form method="post" action="{{ url_for('termin_erledigt', rid=row.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn primary">✓ Erledigt{% if t.intervall %} – nächster Termin in {{ t.intervall }} Monaten{% endif %}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if extra.immo %}{% include "_immo_detail.html" %}{% endif %}
+{% if extra.kfz %}{% include "_kfz_detail.html" %}{% endif %}
+{% if extra.rechnung %}{% include "_rechnung_detail.html" %}{% endif %}
+{% if extra.altersvorsorge %}{% include "_vorsorge_detail.html" %}{% endif %}
+{% if extra.haushaltsbuch %}{% include "_haushaltsbuch_detail.html" %}{% endif %}
+
+<div class="card">
+  {% for sec_title, sec_fields in sections %}
+  {% if sec_title and sections|length > 1 %}<h3 class="section">{{ sec_title }}</h3>{% endif %}
+  <dl class="fields">
+  {% for f, v, link in sec_fields %}
+    <div class="{{ 'wide' if f.type == 'textarea' }}">
+      <dt>{{ f.label }}</dt>
+      <dd>
+        {% if f.type == 'secret' %}
+          {% if can_edit %}
+          <span class="secret" data-url="{{ url_for('reveal', entity=entity, rid=row.id, field=f.name) }}">
+            <code class="secret-val">••••••</code>
+            <button type="button" class="btn small ghost js-reveal">Anzeigen</button>
+            <button type="button" class="btn small ghost js-copy" hidden>Kopieren</button>
+          </span>
+          {% else %}<code>••••••</code> <small class="muted-text">(keine Berechtigung)</small>{% endif %}
+        {% elif link %}<a href="{{ url_for('entity_detail', entity=link[0], rid=link[1]) }}">{{ v }}</a>
+        {% elif f.type == 'url' and v | safe_url %}<a href="{{ v | safe_url }}" target="_blank" rel="noopener noreferrer" class="urlval">{{ 'Bitwarden-Eintrag öffnen' if f.name == 'bitwarden' else v | truncate(60, true) }} ↗</a>
+        {% elif f.type == 'email' %}<a href="mailto:{{ v }}">{{ v }}</a>
+        {% elif f.type == 'tel' %}<a href="tel:{{ v|replace(' ', '') }}">{{ v }}</a>
+        {% elif f.type == 'textarea' and f.code %}<pre class="codeview">{{ v }}</pre>
+        {% elif f.type == 'textarea' %}<div class="pre">{{ v }}</div>
+        {% else %}{{ v }}{% endif %}
+      </dd>
+    </div>
+  {% endfor %}
+  </dl>
+  {% endfor %}
+  <p class="meta">Angelegt {{ row.created | replace('T', ' ') }} · zuletzt geändert {{ row.updated | replace('T', ' ') }}</p>
+</div>
+
+{% if bilder is not none %}
+<details class="card klappkarte" id="fotos" {{ 'open' if bilder_count }}>
+  <summary><h2>📷 Fotos <small class="count">{{ bilder_count }}</small></h2>{% if not bilder_count %}<span class="muted-text">noch keine – zum Hinzufügen aufklappen</span>{% endif %}</summary>
+  {% for kat, items in bilder %}
+  <h3>{{ kat }}</h3>
+  <div class="gallery">
+    {% for b in items %}
+    <figure class="ph">
+      <a href="{{ url_for('bild_file', bid=b.id, groesse='gross') }}" class="js-lightbox" data-caption="{{ (b.aufgenommen or '')[:10] | date }}{% if b.beschreibung %} · {{ b.beschreibung }}{% endif %}{% if b.quelle %} · {{ b.quelle[2] }}{% endif %}">
+        <img src="{{ url_for('bild_file', bid=b.id, groesse='klein') }}" alt="{{ b.beschreibung or kat }}" loading="lazy">
+      </a>
+      <figcaption>
+        <span>{{ (b.aufgenommen or '')[:10] | date }}</span>
+        {% if b.beschreibung %}<span class="desc">{{ b.beschreibung }}</span>{% endif %}
+        {% if b.quelle %}<a class="src" href="{{ url_for('entity_detail', entity=b.quelle[0], rid=b.quelle[1]) }}">{{ b.quelle[2] }}</a>{% endif %}
+        {% if can_edit and not b.quelle %}
+        <form method="post" action="{{ url_for('bild_delete', bid=b.id) }}" data-confirm="Foto löschen?">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}#fotos">
+          <button class="linkbtn" title="Löschen">✕</button>
+        </form>
+        {% endif %}
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  {% if can_edit %}
+  <form class="upload" method="post" enctype="multipart/form-data" action="{{ url_for('bild_upload', entity=entity, rid=row.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="dropzone">
+      <input type="file" name="fotos" accept="image/*" multiple required class="js-fileinput">
+      <span class="dz-text">📷 Fotos auswählen oder mit dem Handy aufnehmen<br><small>mehrere möglich · JPG/PNG · werden verkleinert, Standortdaten entfernt</small></span>
+    </label>
+    <div class="filterbar">
+      <select name="kategorie">
+        {% set defkat = 'Schaden' if entity == 'schaeden' else ('Reparatur' if entity == 'wartungen' else ('Zählerstand' if entity == 'zaehlerstaende' else 'Zustand / Übergabe')) %}
+        {% for k in BILD_KATEGORIEN %}<option {{ 'selected' if k == defkat }}>{{ k }}</option>{% endfor %}
+      </select>
+      <input name="beschreibung" placeholder="Beschreibung, z. B. „Übernahme vom Händler“, „Delle Heckklappe links“">
+      <button class="btn primary">Hochladen</button>
+    </div>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+
+{% if entity in BELEG_ENTITIES %}
+<details class="card klappkarte" id="belege" {{ 'open' if belege or pl_q or pl_results is not none or pl_error }}>
+  <summary><h2>📎 Belege aus Paperless <small class="count">{{ belege|length }}</small></h2>{% if not belege %}<span class="muted-text">noch keine – zum Verknüpfen aufklappen</span>{% endif %}</summary>
+  {% if belege %}
+  <div class="docs">
+    {% for b in belege %}
+    <div class="doc">
+      <a class="thumb" href="{{ url_for('paperless_download', doc_id=b.paperless_id) if PAPERLESS_API else PAPERLESS_PUBLIC_URL ~ '/documents/' ~ b.paperless_id ~ '/details' }}" target="_blank" rel="noopener">
+        {% if PAPERLESS_API %}<img src="{{ url_for('paperless_thumb', doc_id=b.paperless_id) }}" alt="" loading="lazy">{% else %}<img src="{{ url_for('static', filename='doc.svg') }}" alt="">{% endif %}
+      </a>
+      <div class="docinfo">
+        <strong>{{ b.titel }}</strong>
+        <small>{{ b.datum | date }}{% if b.korrespondent %} · {{ b.korrespondent }}{% endif %} · #{{ b.paperless_id }}</small>
+        <div class="doclinks">
+          {% if PAPERLESS_API %}<a class="btn small" href="{{ url_for('paperless_download', doc_id=b.paperless_id) }}" target="_blank" rel="noopener">PDF öffnen</a>{% endif %}
+          {% if PAPERLESS_PUBLIC_URL %}<a class="btn small ghost" href="{{ PAPERLESS_PUBLIC_URL }}/documents/{{ b.paperless_id }}/details" target="_blank" rel="noopener">In Paperless ↗</a>{% endif %}
+          {% if can_edit %}
+          <form method="post" action="{{ url_for('beleg_remove', entity=entity, rid=row.id, bid=b.id) }}" data-confirm="Verknüpfung zu „{{ b.titel }}“ entfernen? Das Dokument bleibt in Paperless.">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost danger">Entfernen</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% elif not can_edit %}<p class="muted-text">Keine Belege verknüpft.</p>{% endif %}
+
+  {% if can_edit %}
+    {% if PAPERLESS_API %}
+    <form class="filterbar plsearch" method="get" action="{{ url_for('entity_detail', entity=entity, rid=row.id) }}#belege">
+      <input type="search" name="pl_q" value="{{ pl_q }}" placeholder="In Paperless suchen: Vertragsnummer, Anbieter, Police …">
+      <select name="pl_sort" aria-label="Sortierung" {{ 'data-autosubmit' if pl_results is not none }}>
+        {% for k, (label, _) in PL_SORTIERUNG.items() %}<option value="{{ k }}" {{ 'selected' if k == pl_sort }}>{{ label }}</option>{% endfor %}
+      </select>
+      <button class="btn">🔍 In Paperless suchen</button>
+    </form>
+    {% if pl_error %}<div class="flash error">{{ pl_error }}</div>{% endif %}
+    {% if pl_results is not none %}
+      {% if pl_results %}
+      <table class="table small">
+        <thead><tr><th>Dokument</th>
+          <th><a href="{{ url_for('entity_detail', entity=entity, rid=row.id, pl_q=pl_q, pl_sort='alt' if pl_sort == 'neu' else 'neu') }}#belege" title="Sortierung umdrehen">Datum {{ '▼' if pl_sort == 'neu' else ('▲' if pl_sort == 'alt' else '') }}</a></th>
+          <th>Korrespondent</th><th></th></tr></thead>
+        <tbody>{% for d in pl_results %}
+          <tr>
+            <td>{{ d.titel }} <small class="muted-text">#{{ d.id }}</small></td>
+            <td class="nowrap">{{ d.datum | date }}</td>
+            <td>{{ d.korrespondent }}</td>
+            <td class="num">
+              <form method="post" action="{{ url_for('beleg_add', entity=entity, rid=row.id) }}">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="paperless_id" value="{{ d.id }}">
+                <button class="btn small primary">Verknüpfen</button>
+              </form>
+            </td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+      {% elif not pl_error %}<p class="muted-text">Keine (weiteren) Treffer in Paperless.</p>{% endif %}
+    {% endif %}
+    {% endif %}
+    <details class="manual" {{ 'open' if not PAPERLESS_API }}>
+      <summary>Dokument-ID manuell eintragen</summary>
+      <form class="filterbar" method="post" action="{{ url_for('beleg_add', entity=entity, rid=row.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input name="paperless_id" inputmode="numeric" placeholder="Paperless-ID, z. B. 1234" required>
+        {% if not PAPERLESS_API %}<input name="titel" placeholder="Bezeichnung, z. B. Rechnung 2025-0815">{% endif %}
+        <button class="btn">Verknüpfen</button>
+      </form>
+      <p class="help">Die ID steht in Paperless in der Adresszeile: …/documents/<strong>1234</strong>/details
+        {% if not PAPERLESS_API %}<br>Für Suche, Vorschaubilder und PDF-Anzeige Paperless {% if is_admin %}unter <a href="{{ url_for('paperless_settings') }}">📎 Paperless</a>{% else %}vom Administrator unter „Paperless“{% endif %} einrichten.{% endif %}</p>
+    </details>
+  {% endif %}
+</details>
+{% endif %}
+
+{% for rel in related %}
+<section class="card flush">
+  <h2 class="pad">{{ rel.ent.icon }} {{ rel.ent.title }} <small class="count">{{ rel.rows|length }}</small></h2>
+  <table class="table clickable karten">
+    <thead><tr>{% for c in rel.cols %}<th>{{ COMPUTED_LABELS[c] if c.startswith('_') else (rel.ent.fields | selectattr('name', 'equalto', c) | first).label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r, cells, cls in rel.rows %}
+      <tr class="{{ cls }}" data-href="{{ url_for('entity_detail', entity=rel.entity, rid=r.id) }}">
+        {% for v in cells %}{% set c = rel.cols[loop.index0] %}<td data-label="{{ COMPUTED_LABELS[c] if c.startswith('_') else (rel.ent.fields | selectattr('name', 'equalto', c) | first).label }}">{% if loop.first %}<a href="{{ url_for('entity_detail', entity=rel.entity, rid=r.id) }}">{{ v or '–' }}</a>{% else %}{{ v }}{% endif %}</td>{% endfor %}
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endblock %}

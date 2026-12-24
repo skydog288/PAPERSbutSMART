@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Immobilien{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🏘 Immobilien <small class="count">{{ objekte|length }}</small></h1>
+  <div class="actions">
+    {% if perm('immo_kosten', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='immo_kosten') }}">+ Kosten</a>{% endif %}
+    {% if perm('immobilien', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='immobilien') }}">+ Objekt</a>{% endif %}
+  </div>
+</div>
+
+<div class="tiles">
+  <div class="tile pos"><span>{{ s.ein | money or '0,00 €' }}</span>Mieteinnahmen pro Monat<small>warm, aus vermieteten Objekten</small></div>
+  <div class="tile accent"><span>{{ s.miete | money or '0,00 €' }}</span>Eigene Miete pro Monat<small>warm, inkl. Vorauszahlungen</small></div>
+  <div class="tile"><span>{{ s.raten | money or '0,00 €' }}</span>Darlehensraten pro Monat</div>
+  <div class="tile"><span>{{ s.kosten | money or '0,00 €' }}</span>Laufende Kosten pro Monat<small>Ø letzte 12 Monate, eigene Objekte</small></div>
+  <a class="tile {{ 'warn' if s.offen }}" href="{{ url_for('immobilien_mieteingaenge') }}"><span>{{ s.offen|length }}</span>Mieten noch nicht eingegangen</a>
+</div>
+
+{% if s.doppelt %}
+<div class="flash info">Achtung, evtl. doppelt gezählt: {% for v in s.doppelt %}<a href="{{ url_for('entity_detail', entity=v.entity, rid=v.id) }}">{{ v.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+  Miete und Mieteinnahmen kommen jetzt aus dem Modul Immobilien – den alten Eintrag bitte auf „beendet“ setzen.</div>
+{% endif %}
+
+{% if objekte %}
+<div class="immo-karten">
+  {% for o in objekte %}
+  <a class="card immo-karte {{ 'muted' if o.status == 'ehemalig' }}" href="{{ url_for('entity_detail', entity='immobilien', rid=o.id) }}">
+    <div class="immo-kopf">
+      <strong>{{ names.immobilien[o.id] }}</strong>
+      <span class="badge {{ 'ok' if o.rolle == 'vermietet' }}">{{ o.rolle }}</span>
+    </div>
+    <small class="muted-text">{{ o.objektart or '' }}{% if o.adresse %} · {{ o.adresse }}{% endif %}{% if o.wohnflaeche %} · {{ o.wohnflaeche | replace('.', ',') }} m²{% endif %}</small>
+    <dl class="immo-zahlen">
+      {% if o._ein %}<div><dt>Miete rein</dt><dd class="pos">+ {{ o._ein | money }}</dd></div>{% endif %}
+      {% if o._aus %}<div><dt>Miete raus</dt><dd class="neg">− {{ o._aus | money }}</dd></div>{% endif %}
+      {% if o._raten %}<div><dt>Darlehen</dt><dd class="neg">− {{ o._raten | money }}</dd></div>{% endif %}
+      {% for mv in o._mv if mv.status != 'beendet' %}<div><dt>{{ 'Mieter' if o.rolle == 'vermietet' else 'Vermieter' }}</dt><dd>{{ mv.partei }}{% if mv.einheit %} <small>({{ mv.einheit }})</small>{% endif %}</dd></div>{% endfor %}
+      {% if not o._mv %}<div><dt>Mietvertrag</dt><dd class="muted-text">noch keiner erfasst</dd></div>{% endif %}
+    </dl>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="card immo-aktionen">
+  {% for o in objekte if o.rolle != 'selbst gemietet' and o.status != 'ehemalig' %}
+  <a class="btn" href="{{ url_for('immobilien_jahr', oid=o.id, jahr=jahr - 1) }}">📊 Steuer {{ jahr - 1 }}: {{ names.immobilien[o.id] }}</a>
+  {% for mv in o._mv if mv.status != 'beendet' and o.rolle == 'vermietet' %}
+  <a class="btn" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr - 1) }}">📑 Nebenkosten {{ jahr - 1 }}: {{ mv.partei }}</a>
+  {% endfor %}
+  {% endfor %}
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='immo_kosten') }}">🧾 Alle Kosten</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='nk_abrechnungen') }}">📑 Nebenkostenabrechnungen</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='zaehlerstaende') }}">📟 Zählerstände</a>
+</div>
+{% else %}
+<section class="card">
+  <h2>So geht's los</h2>
+  <ol class="steps">
+    <li><strong>Objekt anlegen</strong> – z. B. euer gemietetes Haus (Rolle „selbst gemietet“) und die vermietete Immobilie (Rolle „vermietet“).</li>
+    <li>Beim Objekt einen <strong>Mietvertrag</strong> anlegen – beim gemieteten Haus mit dem Vermieter, beim vermieteten Objekt mit dem Mieter.</li>
+    <li>Kosten wie Grundsteuer, Wasser, Müll und Versicherung unter <strong>Kosten &amp; Ausgaben</strong> erfassen – daraus entstehen Nebenkostenabrechnung und Steuer-Übersicht.</li>
+    <li>Bei Bedarf das <strong>Darlehen</strong> eintragen – das Portal erinnert ein Jahr vor Ende der Zinsbindung.</li>
+  </ol>
+  {% if perm('immobilien', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='immobilien') }}">+ Erstes Objekt anlegen</a>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>🗓 Fristen rund um die Immobilien <small class="count">{{ fristen|length }}</small></h2>
+  {% if fristen %}
+  <table class="table caltable">
+    <tbody>{% for x in fristen %}
+      <tr class="{{ 'danger' if x.tage < 0 else ('warn' if x.tage <= 14) }}">
+        <td class="nowrap col-date">{{ x.datum | date }}</td>
+        <td><a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ x.titel }}</a>{% if x.hinweis %} <small class="muted-text">({{ x.hinweis }})</small>{% endif %}</td>
+        <td class="col-fz">{{ x.bezug }}</td>
+        <td class="num col-tage"><span class="badge">{{ 'überfällig' if x.tage < 0 else ('heute' if x.tage == 0 else x.tage ~ ' Tage') }}</span></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted-text">In den nächsten Wochen steht nichts an. 👍</p>{% endif %}
+</section>
+{% endblock %}

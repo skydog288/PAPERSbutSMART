@@ -1,0 +1,17 @@
+{# Zusatzbereich auf der Detailseite einer Rechnung (Modul Rechnungen) #}
+{% set x = extra.rechnung %}
+{% if x.garantie_bis or x.steuer %}
+<div class="tiles small">
+  {% if x.garantie_bis %}
+  <div class="tile {{ 'muted' if row.status == 'erledigt / Gerät weg' else ('danger' if x.garantie_tage < 0 else ('warn' if x.garantie_tage <= warn_days)) }}"><span>{{ x.garantie_bis | date }}</span>Garantie bis
+    <small>{% if row.status == 'erledigt / Gerät weg' %}nicht mehr verfolgt{% elif x.garantie_tage < 0 %}abgelaufen{% else %}noch {{ x.garantie_tage }} Tage{% endif %}</small></div>
+  {% endif %}
+  {% if row.rueckgabe_bis %}{% set t = (row.rueckgabe_bis | tage) %}
+  <div class="tile {{ 'warn' if 0 <= t <= 3 }}"><span>{{ row.rueckgabe_bis | date }}</span>Rückgabe bis<small>{{ 'vorbei' if t < 0 else ('heute' if t == 0 else 'noch ' ~ t ~ ' Tage') }}</small></div>
+  {% endif %}
+  {% if x.steuer %}
+  <a class="tile accent" href="{{ url_for('rechnungen_steuer', jahr=x.jahr) }}"><span>{{ x.absetzbar | money or '0,00 €' }}</span>Zählt für die Steuer {{ x.jahr or '' }}<small>{{ x.art }}</small></a>
+  {% endif %}
+</div>
+{% endif %}
+{% for h in x.hinweise %}<div class="flash info">{{ h }}</div>{% endfor %}

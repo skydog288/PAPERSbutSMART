@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Fahrzeuge{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>🚘 Fahrzeuge <small class="count">{{ fahrzeuge|length }}</small></h1>
+  <div class="actions">
+    {% if perm('kfz_tanken', 2) and fahrzeuge %}<a class="btn" href="{{ url_for('entity_edit', entity='kfz_tanken', datum=today_iso, next=request.path) }}">+ Tanken</a>{% endif %}
+    {% if perm('kfz_werkstatt', 2) and fahrzeuge %}<a class="btn" href="{{ url_for('entity_edit', entity='kfz_werkstatt', datum=today_iso, next=request.path) }}">+ Werkstatt</a>{% endif %}
+    {% if perm('fahrzeuge', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='fahrzeuge') }}">+ Fahrzeug</a>{% endif %}
+  </div>
+</div>
+
+{% if fahrzeuge %}
+<div class="tiles">
+  <div class="tile"><span>{{ s.anzahl }}</span>Fahrzeuge in Betrieb</div>
+  <div class="tile accent"><span>{{ (s.vertraege + s.steuer) | money or '0,00 €' }}</span>Feste Kosten pro Monat<small>Verträge + Kfz-Steuer</small></div>
+  <div class="tile"><span>{{ s.laufend | money or '0,00 €' }}</span>Werkstatt &amp; Tanken pro Monat<small>Ø letzte 12 Monate</small></div>
+  <div class="tile"><span>{{ (s.vertraege + s.steuer + s.laufend) | money or '0,00 €' }}</span>Zusammen pro Monat<small>{{ ((s.vertraege + s.steuer + s.laufend) * 12) | money ~ ' im Jahr' }}</small></div>
+</div>
+
+<div class="immo-karten">
+  {% for f in fahrzeuge %}
+  <div class="card immo-karte {{ 'muted' if f.status != 'aktiv' }}">
+    <div class="immo-kopf">
+      <a href="{{ url_for('entity_detail', entity='fahrzeuge', rid=f.id) }}"><strong>{{ f.bezeichnung }}</strong></a>
+      <span class="badge {{ 'ok' if f.status == 'aktiv' }}">{{ f.kennzeichen or f.status }}</span>
+    </div>
+    <small class="muted-text">{{ [f.hersteller, f.modell] | select | join(' ') }}{% if f.person_id in names.personen %} · Halter: {{ names.personen[f.person_id] }}{% endif %}{% if f.status != 'aktiv' %} · {{ f.status }}{% endif %}</small>
+    <dl class="immo-zahlen">
+      <div><dt>km-Stand</dt><dd>{% if f._km is not none %}{{ 'ca. ' if f._km_tag and f._km_datum != heute }}{{ f._km | km }}{% else %}<span class="muted-text">noch keiner</span>{% endif %}</dd></div>
+      {% if f.hu_bis %}{% set t = (f.hu_bis | tage) %}<div><dt>HU/AU</dt><dd class="{{ 'neg' if t < 0 }}">{{ f.hu_bis | date }}{% if f.status == 'aktiv' %} <small>({{ 'überfällig' if t < 0 else 'in ' ~ t ~ ' Tagen' }})</small>{% endif %}</dd></div>{% endif %}
+      {% if f._insp %}<div><dt>Inspektion</dt><dd>{{ f._insp | date }}{% if f._insp_geschaetzt %} <small>(geschätzt)</small>{% endif %}</dd></div>{% endif %}
+      {% if f._monat %}<div><dt>Kosten / Monat</dt><dd class="neg">{{ f._monat | money }}</dd></div>{% endif %}
+      {% if f._kosten_km %}<div><dt>Kosten / km</dt><dd>ca. {{ f._kosten_km | money }}</dd></div>{% endif %}
+      {% if f._verbrauch %}<div><dt>Ø Verbrauch</dt><dd>{{ f._verbrauch | zahl }} {{ 'kWh' if f.antrieb == 'Elektro' else 'l' }} / 100 km</dd></div>{% endif %}
+    </dl>
+    {% if f.status == 'aktiv' and kann(f) %}
+    <form class="inline kmform" method="post" action="{{ url_for('kfz_km', fid=f.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="text" inputmode="numeric" name="km" placeholder="neuer km-Stand" aria-label="Neuer km-Stand für {{ f.bezeichnung }}">
+      <button class="btn small">km speichern</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card immo-aktionen">
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='kfz_werkstatt') }}">🔧 Werkstatt &amp; Wartung</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='kfz_tanken') }}">⛽ Tankbuch</a>
+  <a class="btn ghost" href="{{ url_for('entity_list', entity='kfz_reifen') }}">🛞 Reifen</a>
+  {% if perm('vertraege') %}<a class="btn ghost" href="{{ url_for('entity_list', entity='vertraege', kategorie='KFZ') }}">📄 KFZ-Verträge</a>{% endif %}
+  <p class="help">Tipp: Kfz-Versicherung, Leasing, Finanzierung und Schutzbrief als <strong>Vertrag</strong> anlegen und dort „Gehört zu Fahrzeug“ wählen. Dann zählen sie zu den Kosten des Fahrzeugs und erscheinen im Notfallordner.</p>
+</div>
+{% else %}
+<section class="card">
+  <h2>So geht's los</h2>
+  <ol class="steps">
+    <li><strong>Fahrzeug anlegen</strong> mit Kennzeichen, Halter, km-Stand und dem Monat der nächsten HU (steht auf der Plakette). Jede Person kann mehrere Fahrzeuge haben.</li>
+    <li>Die <strong>Kfz-Versicherung</strong> (und ggf. Leasing oder Finanzierung) als Vertrag anlegen und „Gehört zu Fahrzeug“ wählen.</li>
+    <li>Nach jedem Werkstattbesuch einen Eintrag unter <strong>Werkstatt &amp; Wartung</strong> machen. HU und nächste Inspektion übernimmt das Portal dann automatisch ins Fahrzeug.</li>
+    <li>Optional: <strong>Tankbuch</strong> führen (Verbrauch und Kosten pro km) und <strong>Reifensätze</strong> mit Lagerort erfassen. Das Portal erinnert dann im Oktober und April an den Reifenwechsel.</li>
+  </ol>
+  {% if perm('fahrzeuge', 2) %}<a class="btn primary" href="{{ url_for('entity_edit', entity='fahrzeuge') }}">+ Erstes Fahrzeug anlegen</a>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>🗓 Fristen rund um die Fahrzeuge <small class="count">{{ fristen|length }}</small></h2>
+  {% if fristen %}
+  <table class="table caltable">
+    <tbody>{% for x in fristen %}
+      <tr class="{{ 'danger' if x.tage < 0 else ('warn' if x.tage <= 14) }}">
+        <td class="nowrap col-date">{{ x.datum | date }}</td>
+        <td><a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ x.titel }}</a>{% if x.hinweis %} <small class="muted-text">({{ x.hinweis }})</small>{% endif %}</td>
+        <td class="col-fz">{{ x.bezug }}</td>
+        <td class="num col-tage"><span class="badge">{{ 'überfällig' if x.tage < 0 else ('heute' if x.tage == 0 else x.tage ~ ' Tage') }}</span></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted-text">In den nächsten Wochen steht nichts an. 👍</p>{% endif %}
+</section>
+{% endblock %}

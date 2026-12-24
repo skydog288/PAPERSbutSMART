@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Nebenkostenabrechnung {{ jahr }} – {{ mv.partei }}{% endblock %}
+{% block content %}
+<div class="pagehead noprint">
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='mietverhaeltnisse', rid=mv.id) }}">🔑 {{ mv.partei }}</a> / Nebenkostenabrechnung {{ jahr }}</h1>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
+    {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('immobilien_abrechnung', mid=mv.id, jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
+    <button type="button" class="btn js-print">🖨 Drucken / als PDF</button>
+    {% if kann_speichern %}
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="jahr" value="{{ jahr }}">
+      {% if vz_eingabe %}<input type="hidden" name="vz" value="{{ vz_eingabe }}">{% endif %}
+      <button class="btn primary">{{ '✓ Gespeichert – erneut speichern' if gespeichert else '💾 Abrechnung speichern' }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card noprint">
+  {% for h in nk.hinweise %}<div class="flash info">{{ h }}</div>{% endfor %}
+  <form class="filterbar" method="get">
+    <input type="hidden" name="jahr" value="{{ jahr }}">
+    <label class="mini">Tatsächlich gezahlte Vorauszahlungen (€)
+      <input name="vz" inputmode="decimal" value="{{ vz_eingabe }}" placeholder="{{ '%.2f' | format(nk.vz_vertrag) | replace('.', ',') }}"></label>
+    <button class="btn">Neu berechnen</button>
+  </form>
+  <p class="help">Ohne Eingabe gelten die Vorauszahlungen laut Mietvertrag: {{ nk.monate }} × {{ nk.vz_monat | money }} = {{ nk.vz_vertrag | money }}.
+    Zugrunde liegen alle Kosten des Objekts mit „Auf Mieter umlegen“, die zum Jahr {{ jahr }} gehören.
+    {% if gespeichert %}<br>Gespeichert am {{ gespeichert.zugang | date }}: Ergebnis {{ gespeichert.ergebnis | money }} – <a href="{{ url_for('entity_detail', entity='nk_abrechnungen', rid=gespeichert.id) }}">zur gespeicherten Abrechnung</a>.{% endif %}</p>
+  <p class="help">⚠ Die Abrechnung muss dem Mieter spätestens am <strong>{{ nk.frist | date }}</strong> zugehen (12 Monate nach Ende des Abrechnungszeitraums), sonst sind Nachforderungen in der Regel ausgeschlossen. Die Vorlage ersetzt keine Rechtsberatung – bitte vor dem Versand prüfen.</p>
+</div>
+
+<article class="card brief">
+  <div class="brief-kopf">
+    <div><small class="muted-text">Vermieter</small><br><strong>{{ vermieter or '______________________' }}</strong></div>
+    <div class="num"><small class="muted-text">Datum</small><br>{{ heute | date }}</div>
+  </div>
+  <p><small class="muted-text">An</small><br><strong>{{ mv.partei }}</strong><br>{{ o.adresse or objekt }}{% if mv.einheit %}, {{ mv.einheit }}{% endif %}</p>
+
+  <h2>Betriebs- und Heizkostenabrechnung {{ jahr }}</h2>
+  <p>Abrechnungszeitraum: 01.01.{{ jahr }} – 31.12.{{ jahr }}{% if nk.zeitanteil < 1 %} · Ihre Mietzeit: {{ nk.von | date }} – {{ nk.bis | date }} ({{ nk.tage }} von {{ nk.tage_jahr }} Tagen){% endif %}<br>
+    Objekt: {{ objekt }}{% if o.adresse %}, {{ o.adresse }}{% endif %}{% if o.wohnflaeche %} · Wohnfläche gesamt {{ o.wohnflaeche | replace('.', ',') }} m²{% endif %}</p>
+
+  <table class="table abrechnung">
+    <thead><tr><th>Kostenart</th><th class="num">Gesamtkosten</th><th>Verteilung</th><th class="num">Ihr Anteil</th><th class="num">Betrag</th></tr></thead>
+    <tbody>
+      {% for p in nk.zeilen %}
+      <tr><td>{{ p.kategorie }}</td><td class="num nowrap">{{ p.gesamt | money }}</td>
+        <td>{{ p.schluessel }}<br><small class="muted-text">{{ p.text }}{% if p.anteil and nk.zeitanteil < 1 and p.schluessel != 'direkt' %} · {{ nk.tage }}/{{ nk.tage_jahr }} Tage{% endif %}</small></td>
+        <td class="num nowrap">{{ '%.2f' | format(p.anteil * 100) | replace('.', ',') }} %</td>
+        <td class="num nowrap">{{ p.betrag | money }}</td></tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">Keine umlagefähigen Kosten für {{ jahr }}.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="4">Ihr Anteil an den Kosten</td><td class="num nowrap">{{ nk.kosten | money or '0,00 €' }}</td></tr>
+      <tr><td colspan="4">abzüglich Ihrer Vorauszahlungen</td><td class="num nowrap">− {{ nk.vz | money or '0,00 €' }}</td></tr>
+      <tr class="ergebnis"><td colspan="4"><strong>{{ 'Nachzahlung' if nk.ergebnis > 0 else 'Guthaben' }}</strong></td>
+        <td class="num nowrap"><strong>{{ (nk.ergebnis | abs) | money or '0,00 €' }}</strong></td></tr>
+    </tfoot>
+  </table>
+
+  {% if nk.ergebnis > 0 %}
+  <p>Bitte überweisen Sie die Nachzahlung von <strong>{{ nk.ergebnis | money }}</strong> innerhalb von 30 Tagen nach Erhalt dieser Abrechnung.</p>
+  {% elif nk.ergebnis < 0 %}
+  <p>Ihr Guthaben von <strong>{{ (nk.ergebnis | abs) | money }}</strong> überweise ich Ihnen in den nächsten Wochen bzw. verrechne es nach Absprache.</p>
+  {% endif %}
+
+  {% if nk.haushaltsnah %}
+  <p><strong>Bescheinigung für die Steuererklärung (§ 35a EStG):</strong> In Ihrem Kostenanteil sind Arbeitskosten für haushaltsnahe Dienstleistungen bzw. Handwerkerleistungen von <strong>{{ nk.haushaltsnah | money }}</strong> enthalten.</p>
+  {% endif %}
+  <p>Die Belege können Sie nach Absprache bei mir einsehen. Einwände gegen diese Abrechnung sind bis zum Ablauf des zwölften Monats nach Zugang möglich.</p>
+  <p class="unterschrift">______________________<br>{{ vermieter }}</p>
+</article>
+{% endblock %}

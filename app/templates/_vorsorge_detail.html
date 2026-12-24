@@ -1,0 +1,8 @@
+{# Zusatzbereich auf der Detailseite eines Vorsorge-Bausteins (Modul Altersvorsorge) #}
+{% set x = extra.altersvorsorge %}
+<div class="tiles small">
+  {% if x.beginn %}<div class="tile"><span>{{ x.beginn | date }}</span>{{ 'Rentenbeginn' if x.ist_rente else 'Auszahlung ab' }}</div>{% endif %}
+  {% if x.rente %}<div class="tile accent"><span>{{ x.rente | money }}</span>pro Monat{% if x.ist_rente %} brutto<small>ca. {{ x.netto | money }} netto (grob −{{ x.abzug }} %)</small>{% else %}<small>Kapital {{ x.kapital | money }} auf {{ x.jahre }} Jahre verteilt</small>{% endif %}</div>{% endif %}
+  {% if x.beitrag %}<div class="tile"><span>{{ x.beitrag | money }}</span>Beitrag pro Monat</div>{% endif %}
+</div>
+{% for h in x.hinweise %}<div class="flash info">{{ h }}</div>{% endfor %}

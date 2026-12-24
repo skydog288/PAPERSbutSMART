@@ -1,0 +1,32 @@
+{% macro matrix(perm_modules, perm_labels, vorlagen, admin=False, mods={}, person_id=None, personen=[]) %}
+<div class="rechte">
+  <div class="filterbar">
+    <label class="mini">Vorlage
+      <select class="js-vorlage">
+        <option value="">– auswählen –</option>
+        {% for key, (label, rechte) in vorlagen.items() %}<option value="{{ key }}" data-rechte="{{ rechte | tojson | forceescape }}">{{ label }}</option>{% endfor %}
+        <option value="__admin">Administrator (alles)</option>
+      </select>
+    </label>
+    <label class="check inline adminbox"><input type="checkbox" name="admin" value="1" class="js-admin" {{ 'checked' if admin }}> <strong>Administrator</strong> – alles inkl. Benutzer, Protokoll, Backup</label>
+  </div>
+  <table class="table small rmatrix">
+    <thead><tr><th>Modul</th><th>kein Zugriff</th><th>lesen</th><th>bearbeiten</th></tr></thead>
+    <tbody>
+    {% for m in perm_modules %}{% set lvl = mods.get(m, 0) %}
+      <tr class="{{ 'muted' if m not in ENABLED_MODULES }}"><td>{{ MODULES[m].icon }} {{ perm_labels.get(m, MODULES[m].title) }}
+            {% if m not in ENABLED_MODULES %}<span class="badge">ausgeschaltet</span>{% endif %}
+</td>
+        {% for v, n in [('', 0), ('lesen', 1), ('bearbeiten', 2)] %}
+        <td><input type="radio" name="r_{{ m }}" value="{{ v }}" {{ 'checked' if lvl == n }} class="js-r"></td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <label class="mini">Verknüpfte Person (Anrede in Mails)
+    <select name="person_id"><option value="">– keine –</option>
+      {% for id, name in personen %}<option value="{{ id }}" {{ 'selected' if id == person_id }}>{{ name }}</option>{% endfor %}
+    </select></label>
+</div>
+{% endmacro %}

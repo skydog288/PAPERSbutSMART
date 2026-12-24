@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Paperless{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>📎 Paperless</h1>
+  {% if aktiv %}<span class="badge ok">eingerichtet</span>{% else %}<span class="badge">nicht eingerichtet</span>{% endif %}</div>
+
+{% if env_aktiv %}
+<div class="flash info">Zurzeit gelten die Werte aus der Datei <code>.env</code> ({{ env.url }}). Was du hier speicherst, hat Vorrang. Danach können die Paperless-Zeilen in der <code>.env</code> entfallen.</div>
+{% endif %}
+
+<form class="card form" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Verbindung</h2>
+  <p class="help">Damit lassen sich Dokumente aus Paperless-ngx bei Verträgen, Rechnungen, Fahrzeugen usw. suchen und verknüpfen, mit Vorschaubild und PDF-Anzeige. Die Einstellungen gelten für <strong>alle Benutzer</strong>. Die Dokumente bleiben in Paperless.</p>
+  <div class="formgrid">
+    <label><span>Adresse für das Portal <em>*</em></span><input name="paperless_url" value="{{ werte.paperless_url or (env.url if env_aktiv else '') }}" placeholder="http://paperless:8000">
+      <small class="help">So erreicht das Portal Paperless, z. B. über den Containernamen im selben Docker-Netz.</small></label>
+    <label><span>Adresse im Browser</span><input name="paperless_public_url" value="{{ werte.paperless_public_url or (env.public if env_aktiv and env.public != env.url else '') }}" placeholder="https://paperless.example.com">
+      <small class="help">Für die Links „In Paperless öffnen“. Leer = wie oben.</small></label>
+    <label><span>API-Token <em>*</em></span><input type="password" name="paperless_token" autocomplete="new-password" placeholder="{{ '•••••••• (gespeichert – leer lassen zum Beibehalten)' if werte.paperless_token else ('•••••••• (aus der .env)' if env_aktiv and env.token else '') }}">
+      {% if werte.paperless_token %}<small class="check"><input type="checkbox" name="token_loeschen" value="1"> gespeicherten Token entfernen</small>{% endif %}
+      <small class="help">In Paperless: oben rechts auf den Benutzernamen → <em>Mein Profil</em> → API-Auth-Token. Am besten einen eigenen Paperless-Benutzer nur zum Lesen anlegen. Der Token wird verschlüsselt gespeichert.</small></label>
+    <label><span>Zertifikat</span>
+      <small class="check"><input type="checkbox" name="paperless_ssl" value="1" {{ 'checked' if ssl }}> Zertifikat prüfen (empfohlen; nur bei selbst ausgestelltem Zertifikat abschalten)</small></label>
+  </div>
+  <div class="formactions">
+    <button class="btn primary" name="aktion" value="speichern">Speichern</button>
+    <button class="btn" name="aktion" value="test" {{ 'disabled' if not aktiv }}>Verbindung testen</button>
+  </div>
+</form>
+
+{% if im_portal %}
+<form class="card form" method="post" data-confirm="Paperless-Einstellungen im Portal entfernen?{{ ' Dann gelten wieder die Werte aus der Datei .env.' if env.url else ' Dann ist Paperless nicht mehr angebunden – verknüpfte Belege bleiben gespeichert.' }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Einstellungen entfernen</h2>
+  <p class="help">Verknüpfte Belege bleiben erhalten.{% if env.url %} Danach gelten wieder die Werte aus der Datei <code>.env</code>.{% endif %}</p>
+  <div class="formactions"><button class="btn danger" name="aktion" value="zuruecksetzen">Entfernen</button></div>
+</form>
+{% endif %}
+{% endblock %}

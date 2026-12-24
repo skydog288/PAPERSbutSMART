@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Mein Konto{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>⚙️ Mein Konto</h1></div>
+
+{% if recovery_codes %}
+<div class="card recovery">
+  <h2>🔑 Deine Wiederherstellungscodes</h2>
+  <p>Damit kommst du ins Portal, falls das Handy verloren geht. <strong>Jeder Code funktioniert genau einmal.</strong>
+     Bitte jetzt ausdrucken oder im Passwort-Tresor speichern – sie werden nicht noch einmal angezeigt.</p>
+  <div class="codes">{% for c in recovery_codes %}<code>{{ c }}</code>{% endfor %}</div>
+  <p><button type="button" class="btn js-copytext" data-text="{{ recovery_codes | join('\n') }}">Alle kopieren</button>
+     <a class="btn primary" href="{{ url_for('account') }}">Gespeichert – weiter</a></p>
+</div>
+{% else %}
+
+<div class="grid2">
+<section class="card" id="zwei-faktor">
+  <h2>🔐 Zwei-Faktor-Anmeldung</h2>
+  {% if totp_enabled %}
+    <p><span class="badge ok">aktiv</span> Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt.</p>
+    <p class="help">Verbleibende Wiederherstellungscodes: <strong>{{ recovery_left }}</strong></p>
+    <form class="form narrow" method="post" action="{{ url_for('totp_manage', action='codes') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label><span>Passwort zur Bestätigung</span><input type="password" name="password" required autocomplete="current-password"></label>
+      <div class="formactions">
+        <button class="btn">Neue Wiederherstellungscodes</button>
+        {% if not require_2fa %}<button class="btn danger" formaction="{{ url_for('totp_manage', action='deaktivieren') }}">2FA deaktivieren</button>{% endif %}
+      </div>
+    </form>
+  {% elif setup %}
+    <ol class="steps">
+      <li>Authenticator-App öffnen (Microsoft/Google Authenticator, Authy, 2FAS …) und <strong>QR-Code scannen</strong>:</li>
+    </ol>
+    {% if qr %}<img class="qr" src="{{ qr }}" alt="QR-Code">{% endif %}
+    <p class="help">{% if not qr %}QR-Code nicht verfügbar – {% endif %}Manuell eingeben: <code class="copyline">{{ setup }}</code>
+      <button type="button" class="btn small js-copytext" data-text="{{ setup }}">Kopieren</button></p>
+    <ol class="steps" start="2"><li>Den angezeigten <strong>6-stelligen Code</strong> eingeben:</li></ol>
+    <form class="filterbar" method="post" action="{{ url_for('totp_confirm') }}" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required class="otp">
+      <button class="btn primary">Aktivieren</button>
+    </form>
+  {% else %}
+    <p>Schützt dein Konto zusätzlich: Neben dem Passwort wird ein Code aus einer App auf deinem Handy abgefragt.
+       Empfohlen – im Portal stehen Verträge, Kosten und Dokumente.</p>
+    {% if require_2fa %}<div class="flash error">Für dieses Portal ist die Zwei-Faktor-Anmeldung vorgeschrieben.</div>{% endif %}
+    <form method="post" action="{{ url_for('totp_start') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn primary">Zwei-Faktor-Anmeldung einrichten</button>
+    </form>
+  {% endif %}
+</section>
+
+<form class="card form" method="post">
+  <h2>Passwort ändern</h2>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label><span>Aktuelles Passwort</span><input type="password" name="old" required autocomplete="current-password"></label>
+  <label><span>Neues Passwort (mind. 8 Zeichen)</span><input type="password" name="new" minlength="8" required autocomplete="new-password"></label>
+  <label><span>Neues Passwort wiederholen</span><input type="password" name="new2" minlength="8" required autocomplete="new-password"></label>
+  <div class="formactions"><button class="btn primary">Ändern</button></div>
+</form>
+</div>
+
+<form class="card form" method="post" action="{{ url_for('mail_konto') }}" id="benachrichtigungen">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>📧 E-Mail-Benachrichtigungen</h2>
+  {% if not mail_aktiv %}
+    <div class="flash info">Der Mailversand ist noch nicht eingerichtet. Du kannst deine Auswahl trotzdem schon speichern – Mails kommen, sobald der Administrator ihn unter „E-Mail-Versand“ eingerichtet hat.</div>
+  {% endif %}
+  <div class="formgrid">
+    <label><span>Deine E-Mail-Adresse</span>
+      <input type="email" name="email" value="{{ mail_adresse }}" placeholder="{{ mail_vorschlag or 'name@beispiel.de' }}" autocomplete="email">
+      <small class="help">Wird auch für „Passwort vergessen“ verwendet.{% if mail_vorschlag and not mail_adresse %} In deinen Personendaten steht <code>{{ mail_vorschlag }}</code>.{% endif %}</small>
+    </label>
+    <label><span>Aktuelles Passwort <small>(nur beim Ändern der Adresse)</small></span>
+      <input type="password" name="password" autocomplete="current-password">
+    </label>
+  </div>
+  {% if mail_kategorien %}
+    <h3 class="section">Worüber möchtest du informiert werden?</h3>
+    <div class="kategorien">
+      {% for k, titel in mail_kategorien %}
+        <label class="kategorie"><input type="checkbox" name="kategorie" value="{{ k }}" {{ 'checked' if k in mail_prefs.kategorien }}> {{ titel }}</label>
+      {% endfor %}
+    </div>
+    <div class="formgrid">
+      <label><span>Erste Erinnerung</span>
+        <select name="vorlauf">
+          {% for t in mail_vorlauf_optionen %}<option value="{{ t }}" {{ 'selected' if t == mail_prefs.vorlauf }}>{{ t }} Tage vorher</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="help">Es kommt höchstens <strong>eine Mail am Tag</strong>. Jede Frist wird nur dreimal gemeldet: zur ersten Erinnerung, 7 Tage vorher und am Fälligkeitstag.
+      Bereits überfällige Fristen stehen einmalig in der ersten Mail.</p>
+  {% else %}
+    <p class="help">Für deine Rechte gibt es keine Fristen, über die das Portal informieren kann.</p>
+  {% endif %}
+  <div class="formactions">
+    <button class="btn primary" name="aktion" value="speichern">Speichern</button>
+    {% if mail_aktiv and mail_adresse %}<button class="btn" name="aktion" value="test" formnovalidate>Testmail an mich</button>{% endif %}
+  </div>
+</form>
+{% endif %}
+{% endblock %}

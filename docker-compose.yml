@@ -1,0 +1,60 @@
+# PAPERSbutSMART – Start mit Docker Compose
+#
+# Eigene Einstellungen NICHT hier, sondern in der Datei .env eintragen:
+#   cp .env.example .env      (danach .env anpassen)
+#   docker compose up -d --build
+# So bleibt diese Datei unverändert und „git pull“ klappt bei Updates ohne Konflikte.
+# Ohne .env gelten die Voreinstellungen hinter „:-“.
+
+services:
+  papersbutsmart:
+    build: .
+    # Standard: selbst gebautes Image. Für ein fertiges Image IMAGE in .env setzen
+    # und „docker compose pull && docker compose up -d“ statt „--build“ verwenden.
+    image: ${IMAGE:-papersbutsmart:latest}
+    container_name: papersbutsmart
+    restart: unless-stopped
+    ports:
+      - "${PORT_HOST:-8080}:8080"
+    volumes:
+      # Benanntes Volume – Daten bleiben bei Updates erhalten.
+      - data:/data
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      # Nur für die Anleitung im Backup: Name des Datenspeichers (siehe ganz unten)
+      DATA_VOLUME: ${DATA_VOLUME:-papersbutsmart_data}
+
+      # Erster Administrator (wird nur beim allerersten Start angelegt).
+      # Ohne Passwort erzeugt das Portal eins und zeigt es im Protokoll: docker compose logs papersbutsmart
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+
+      # Zwei-Faktor-Anmeldung für alle Benutzer vorschreiben ("1") oder freiwillig lassen ("0")
+      REQUIRE_2FA: ${REQUIRE_2FA:-1}
+      # Automatische Abmeldung nach x Stunden
+      SESSION_HOURS: ${SESSION_HOURS:-8}
+      # Vorwarnzeit in Tagen für Übersicht und Fristenkalender
+      WARN_DAYS: ${WARN_DAYS:-60}
+
+      # Hinter einem Reverse-Proxy mit HTTPS (z. B. Nginx Proxy Manager, Traefik): beide "1"
+      BEHIND_PROXY: ${BEHIND_PROXY:-0}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+
+      # Branding (Navy/Orange). Eigenes Logo: Datei logo.png ins Volume unter /data/branding/ legen.
+      BRAND_NAME: ${BRAND_NAME:-PAPERSbutSMART}
+      BRAND_SUBTITLE: ${BRAND_SUBTITLE:-Verträge · Fristen · Dokumente}
+      BRAND_PRIMARY: ${BRAND_PRIMARY:-#F28C28}
+      BRAND_ACCENT: ${BRAND_ACCENT:-#F28C28}
+      BRAND_THEME: ${BRAND_THEME:-dark}     # dark | light | auto
+
+      # Paperless-ngx (optional). Bequemer im Portal unter „📎 Paperless“ (Admin) einzurichten.
+      PAPERLESS_URL: ${PAPERLESS_URL:-}
+      PAPERLESS_PUBLIC_URL: ${PAPERLESS_PUBLIC_URL:-}
+      PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
+      PAPERLESS_VERIFY_SSL: ${PAPERLESS_VERIFY_SSL:-1}
+
+volumes:
+  data:
+    # Name des Datenspeichers. Wer schon mit dem alten Namen „haushaltsportal_data“ arbeitet,
+    # trägt DATA_VOLUME=haushaltsportal_data in die Datei .env ein (oder zieht um, siehe README „Update“).
+    name: ${DATA_VOLUME:-papersbutsmart_data}

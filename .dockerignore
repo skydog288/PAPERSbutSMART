@@ -1,0 +1,26 @@
+# Was NICHT ins Docker-Image gehört.
+# Das Image enthält nur das Programm (Ordner app/) – nie Daten, Schlüssel oder eigene Einstellungen.
+
+# Laufzeitdaten, Datenbank, Schlüssel
+data/
+**/*.db
+**/*.db-*
+**/*.key
+**/*.token
+
+# eigene Einstellungen und Geheimnisse
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+.datenschutz-sperrliste
+
+# Entwicklung
+.git/
+.github/
+tests/
+**/__pycache__/
+**/*.pyc
+.venv/
+venv/
+*.md

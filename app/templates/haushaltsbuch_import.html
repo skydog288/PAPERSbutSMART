@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Umsätze importieren{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>⬆ Umsätze importieren</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('haushaltsbuch_uebersicht') }}">Zum Haushaltsbuch</a></div></div>
+
+{% if not konten %}
+<div class="flash info">Zuerst unter <a href="{{ url_for('entity_list', entity='konten') }}">Konten &amp; Karten</a> das Konto, die Kreditkarte oder PayPal anlegen – jeder Import gehört zu einem Konto.</div>
+{% else %}
+<form class="card form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="formgrid">
+    <label><span>Konto / Karte <em>*</em></span>
+      <select name="konto_id" required>
+        <option value="">– bitte wählen –</option>
+        {% for k in konten %}<option value="{{ k.id }}" {{ 'selected' if k.id == vorwahl }}>{{ names.konten[k.id] }}</option>{% endfor %}
+      </select></label>
+    <label><span>CSV-Datei <em>*</em></span><input type="file" name="datei" accept=".csv,.txt,text/csv" required></label>
+    <label><span>Sichtbar für</span>
+      <select name="sichtbarkeit"><option value="">wie beim Konto</option>{% for o in SICHTBARKEIT %}<option>{{ o }}</option>{% endfor %}</select>
+      <small class="help">„nur für mich“: Nur du siehst diese Umsätze – auch Administratoren nicht.</small></label>
+  </div>
+  <div class="formactions"><button class="btn primary">Importieren</button></div>
+</form>
+{% endif %}
+
+<section class="card">
+  <h2>Woher bekomme ich die Datei?</h2>
+  <ul>
+    <li><strong>Girokonto:</strong> im Online-Banking die Umsatzliste öffnen, Zeitraum wählen und als <strong>CSV</strong> exportieren (manchmal „Excel“ oder „Umsätze herunterladen“ genannt).</li>
+    <li><strong>Kreditkarte:</strong> genauso über die Umsätze der Karte. Als Konto die Karte wählen – die monatliche Abrechnung vom Girokonto ist dann eine Umbuchung.</li>
+    <li><strong>PayPal:</strong> Aktivitäten → Kontoauszüge → „Benutzerdefiniert“ als CSV. Die Aufladungen von der Bank erkennt das Portal als Umbuchung. Auf dem Girokonto einmal den PayPal-Umsatz als <em>Umbuchung</em> sortieren und „immer so“ wählen – sonst wird doppelt gezählt.</li>
+  </ul>
+  <p class="help">Das Portal erkennt die Spalten selbst. Vorgemerkte Umsätze und Beträge in fremder Währung werden übersprungen, schon importierte erkannt. Die Datei selbst wird nicht gespeichert.</p>
+</section>
+
+{% if importe %}
+<section class="card flush">
+  <h2 class="pad">Letzte Importe</h2>
+  <table class="table">
+    <thead><tr><th>Datum</th><th>Datei</th><th>Konto</th><th>Zeitraum</th><th class="num">Neu</th><th class="num">Schon da</th><th></th></tr></thead>
+    <tbody>{% for i in importe %}
+      <tr><td class="nowrap">{{ (i.created or '')[:10] | date }}</td><td>{{ i.datei }}<br><small class="muted-text">{{ i.format }}</small></td>
+        <td>{{ names.konten.get(i.konto_id, '') }}</td><td class="nowrap">{{ i.von | date }} – {{ i.bis | date }}</td>
+        <td class="num">{{ i.anzahl }}</td><td class="num">{{ i.doppelt }}</td>
+        <td>{% if perm('buchungen', 2) %}<form method="post" action="{{ url_for('haushaltsbuch_import_loeschen', iid=i.id) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn small danger" data-confirm="Alle {{ i.anzahl }} Umsätze aus diesem Import löschen? Von Hand gemachte Zuordnungen gehen dabei verloren.">Rückgängig</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+flask==3.1.*
+cryptography>=44
+gunicorn==23.*
+segno>=1.6
+Pillow>=10

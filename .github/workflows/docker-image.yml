@@ -1,0 +1,71 @@
+# Fertiges Docker-Image bauen und in der GitHub Container Registry (ghcr.io) veröffentlichen.
+#
+# Läuft, wenn eine Version markiert wird (Tag wie v1.11.1), oder von Hand unter
+# „Actions → Docker-Image veröffentlichen → Run workflow“.
+# Das Image heißt dann ghcr.io/<dein-github-name>/papersbutsmart (für PC/Server und Raspberry Pi/NAS).
+name: Docker-Image veröffentlichen
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Image bauen und hochladen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version aus app.py lesen
+        id: version
+        run: echo "app=$(sed -nE 's/^APP_VERSION = "([^"]+)".*/\1/p' app/app.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Tag passt zur Version in app.py?
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "${GITHUB_REF_NAME#v}" != "${{ steps.version.outputs.app }}" ]; then
+            echo "Tag $GITHUB_REF_NAME passt nicht zu APP_VERSION ${{ steps.version.outputs.app }} in app/app.py"
+            exit 1
+          fi
+
+      - name: Name des Images (kleingeschrieben)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/papersbutsmart" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Bei ghcr.io anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bezeichnungen festlegen
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=ref,event=branch
+
+      - name: Bauen und hochladen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: APP_VERSION=${{ steps.version.outputs.app }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

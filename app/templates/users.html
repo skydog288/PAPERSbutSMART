@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_rechte.html" import matrix %}
+{% block title %}Benutzer & Rechte{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>🔑 Benutzer &amp; Rechte</h1></div>
+<div class="card flush">
+<table class="table">
+  <thead><tr><th>Benutzer</th><th>Rechte</th><th>Person</th><th>2FA</th><th>Passwort setzen</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr>
+    <td><a href="{{ url_for('user_edit', uid=u.id) }}"><strong>{{ u.username }}</strong></a></td>
+    <td class="rtext">{{ u.rechte_text }} <a class="btn small ghost" href="{{ url_for('user_edit', uid=u.id) }}">Ändern</a></td>
+    <td>{{ u.person or '–' }}</td>
+    <td>{% if u.totp_enabled %}<span class="badge ok">aktiv</span>
+      <form method="post" action="{{ url_for('user_action', uid=u.id, action='2fa_reset') }}" class="inline" data-confirm="Zwei-Faktor-Anmeldung für {{ u.username }} zurücksetzen? (z. B. bei Handyverlust)">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Zurücksetzen</button></form>
+      {% else %}<span class="muted-text">–</span>{% endif %}</td>
+    <td>
+      <form method="post" action="{{ url_for('user_action', uid=u.id, action='passwort') }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="password" name="password" placeholder="neues Passwort" minlength="8" autocomplete="new-password" required>
+        <button class="btn small">Setzen</button>
+      </form>
+    </td>
+    <td>
+      <form method="post" action="{{ url_for('user_action', uid=u.id, action='loeschen') }}" data-confirm="Benutzer {{ u.username }} löschen?">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn small danger">Löschen</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="help">L = lesen, B = bearbeiten. Rechteänderungen gelten sofort, auch für bereits angemeldete Benutzer. Einträge mit „nur für mich“ sieht nur, wer sie angelegt hat – auch Administratoren nicht.</p>
+
+<section class="card">
+  <h2>🔒 Einträge „nur für mich“</h2>
+  {% if privat_je_nutzer %}
+  <p>Private Einträge je Benutzer (nur die Anzahl, Inhalte sieht nur der Besitzer selbst):
+    {% for name, n in privat_je_nutzer | dictsort %}<strong>{{ name }}</strong>: {{ n }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+  <p class="help">Fehlt dir ein privater Eintrag, gehört er vermutlich einem anderen Benutzer. Mit diesem Benutzer anmelden und den Eintrag auf „gemeinsam“ zurückstellen.</p>
+  {% else %}<p class="muted-text">Es gibt keine privaten Einträge.</p>{% endif %}
+  {% if privat_ohne %}
+  <div class="flash error">Diese privaten Einträge sieht <strong>niemand</strong>, weil ihr Besitzer fehlt (z. B. aus einer älteren Version oder von einem gelöschten Benutzer):
+    {% for x in privat_ohne %}{{ x.titel }}: {{ x.anzahl }}{{ ', ' if not loop.last }}{% endfor %}</div>
+  <form method="post" action="{{ url_for('private_ohne_besitzer') }}" class="inline" data-confirm="Diese Einträge wieder auf „gemeinsam“ stellen? Danach sehen sie alle Benutzer mit Rechten für das Modul.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn">Wieder sichtbar machen (auf „gemeinsam“ stellen)</button>
+  </form>
+  {% endif %}
+</section>
+
+<form class="card form" method="post">
+  <h2>Neuer Benutzer</h2>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="formgrid">
+    <label><span>Benutzername</span><input name="username" required autocomplete="off"></label>
+    <label><span>Passwort (mind. 8 Zeichen)</span><input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+  </div>
+  <h3 class="section">Rechte</h3>
+  {{ matrix(perm_modules, perm_labels, vorlagen, personen=personen) }}
+  <div class="formactions"><button class="btn primary">Anlegen</button></div>
+</form>
+{% endblock %}

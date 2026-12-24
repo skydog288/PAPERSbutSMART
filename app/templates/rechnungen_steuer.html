@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Steuerbelege {{ jahr }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1><a class="crumb" href="{{ url_for('rechnungen_uebersicht') }}">🧾 Rechnungen</a> / Steuer {{ jahr }}</h1>
+  <div class="actions noprint">
+    <a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr - 1) }}">‹ {{ jahr - 1 }}</a>
+    {% if jahr < heute.year %}<a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr + 1) }}">{{ jahr + 1 }} ›</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('rechnungen_steuer', jahr=jahr, format='csv') }}">⬇ CSV für Steuerberater</a>
+    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+  </div>
+</div>
+
+<div class="tiles">
+  <div class="tile"><span>{{ st.summe[WERBUNG] | money or '0,00 €' }}</span>Werbungskosten<small>Pauschbetrag {{ pausch | money }} je berufstätige Person</small></div>
+  <div class="tile"><span>{{ st.summe[KRANK] | money or '0,00 €' }}</span>Krankheitskosten<small>nach Abzug der Erstattungen</small></div>
+  <div class="tile"><span>{{ (st.haushalt_basis + st.summe[HANDWERK]) | money or '0,00 €' }}</span>Arbeitskosten § 35a<small>Haushalt + Handwerker</small></div>
+  <div class="tile accent"><span>{{ st.erm_35a | money or '0,00 €' }}</span>Mögliche Steuerermäßigung<small>§ 35a: 20 % direkt von der Steuer</small></div>
+</div>
+
+{% if st.ohne_beleg or st.bar or st.ohne_arbeit %}
+<section class="card">
+  <h2>⚠ Bitte prüfen</h2>
+  <ul class="plain">
+    {% for r in st.ohne_arbeit %}<li><a href="{{ url_for('entity_edit', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – Arbeitskosten fehlen (für § 35a zählt nur der Lohnanteil)</li>{% endfor %}
+    {% for r in st.bar %}<li><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – bar bezahlt: für § 35a nicht anerkannt</li>{% endfor %}
+    {% for r in st.ohne_beleg %}<li><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ names.rechnungen[r.id] }}</a> – kein Beleg verknüpft</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if st.wk_personen %}
+<section class="card">
+  <h2>💼 Werbungskosten je Person</h2>
+  <ul class="plain">{% for p in st.wk_personen %}
+    <li><strong>{{ p.name }}</strong>: {{ p.summe | money }}
+      {% if p.ueber %}<span class="badge ok">über dem Pauschbetrag</span> – lohnt sich in der Steuererklärung
+      {% else %}<small class="muted-text">– noch {{ p.fehlt | money }} bis zum Pauschbetrag von {{ pausch | money }}. Fahrten zur Arbeit, Homeoffice-Tage und Kontoführung zählen auch mit und stehen nicht hier.</small>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% for art in arten %}{% set rs = st.gruppen[art] %}
+{% if rs or (art == HAUSHALT and st.immo_35a) %}
+<section class="card flush">
+  <h2 class="pad">{{ art }} <small class="count">{{ rs | length }}</small></h2>
+  <table class="table">
+    <thead><tr><th>Bezahlt</th><th>Was</th><th>Händler</th><th>Person</th><th class="num">Betrag</th><th class="num">{% if art in (HAUSHALT, HANDWERK) %}Arbeitskosten{% else %}zählt{% endif %}</th><th>Beleg</th></tr></thead>
+    <tbody>{% for r in rs %}
+      <tr><td class="nowrap">{{ (r.bezahlt_am or r.datum) | date }}</td>
+        <td><a href="{{ url_for('entity_detail', entity='rechnungen', rid=r.id) }}">{{ r.bezeichnung }}</a>{% if art == WERBUNG and r.beruf_anteil and r.beruf_anteil|int < 100 %} <small class="muted-text">({{ r.beruf_anteil }} % beruflich)</small>{% endif %}{% if r.erstattet %} <small class="muted-text">(− {{ r.erstattet | money }} erstattet)</small>{% endif %}</td>
+        <td>{{ r.haendler or '' }}</td>
+        <td>{{ names.personen.get(r.person_id, '') }}</td>
+        <td class="num nowrap">{{ r.betrag | money }}</td>
+        <td class="num nowrap"><strong>{{ r._absetzbar | money or '–' }}</strong></td>
+        <td>{% if r._belege_n or r._bilder_n %}<span class="badge ok">✓</span>{% else %}<span class="muted-text">fehlt</span>{% endif %}</td></tr>
+    {% endfor %}
+    {% if art == HAUSHALT and st.immo_35a %}<tr><td></td><td colspan="4">dazu aus Immobilien (Neben- und Hauskosten des eigenen Zuhauses)</td><td class="num nowrap"><strong>{{ st.immo_35a | money }}</strong></td><td></td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><td colspan="5"><strong>Summe</strong>
+      {% if art == HAUSHALT %} → Ermäßigung 20 %: <strong>{{ st.erm_haushalt | money or '0,00 €' }}</strong> <small class="muted-text">(höchstens {{ max_haushalt | money }})</small>{% endif %}
+      {% if art == HANDWERK %} → Ermäßigung 20 %: <strong>{{ st.erm_handwerk | money or '0,00 €' }}</strong> <small class="muted-text">(höchstens {{ max_handwerk | money }})</small>{% endif %}</td>
+      <td class="num nowrap"><strong>{{ (st.haushalt_basis if art == HAUSHALT else st.summe[art]) | money or '0,00 €' }}</strong></td><td></td></tr></tfoot>
+  </table>
+</section>
+{% endif %}
+{% endfor %}
+
+{% if not st.anzahl and not st.immo_35a %}
+<section class="card"><p class="muted-text">Für {{ jahr }} sind noch keine steuerrelevanten Rechnungen erfasst. Beim Anlegen einer Rechnung unter „Für die Steuer“ die passende Art wählen.</p></section>
+{% endif %}
+
+<section class="card">
+  <h2>So zählt das Finanzamt</h2>
+  <ul class="plain">
+    <li><strong>Werbungskosten</strong> mindern das zu versteuernde Einkommen, aber erst über dem Arbeitnehmer-Pauschbetrag ({{ pausch | money }} je Person). Bei privat mitgenutzten Dingen zählt nur der berufliche Anteil.</li>
+    <li><strong>Krankheitskosten</strong> (Arzt, Zahnarzt, Brille, Medikamente auf Rezept) sind außergewöhnliche Belastungen. Sie zählen erst über der „zumutbaren Belastung“, und die hängt vom Einkommen und vom Familienstand ab. Erstattungen werden abgezogen.</li>
+    <li><strong>§ 35a</strong>: 20 % der Arbeits-, Maschinen- und Fahrtkosten werden direkt von der Steuer abgezogen. Haushaltsnahe Dienstleistungen bringen höchstens {{ max_haushalt | money }}, Handwerker höchstens {{ max_handwerk | money }} im Jahr. Voraussetzungen: Rechnung und Überweisung, keine Barzahlung.</li>
+    <li>Es zählt das Jahr, in dem bezahlt wurde.</li>
+  </ul>
+  <p class="help">Werte {{ stand }}. {{ ohne_gewaehr }}</p>
+</section>
+{% endblock %}

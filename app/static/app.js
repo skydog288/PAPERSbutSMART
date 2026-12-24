@@ -1,0 +1,197 @@
+(function () {
+  "use strict";
+  var csrf = (document.querySelector('meta[name="csrf"]') || {}).content;
+
+  // Tabellenzeilen anklickbar
+  document.querySelectorAll("tr[data-href]").forEach(function (tr) {
+    tr.addEventListener("click", function (e) {
+      if (e.target.closest("a, button, input, select, form")) return;
+      window.location = tr.dataset.href;
+    });
+  });
+
+  // Sicherheitsabfragen
+  document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+    f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+  });
+  document.querySelectorAll("a[data-confirm]").forEach(function (a) {
+    a.addEventListener("click", function (e) { if (!confirm(a.dataset.confirm)) e.preventDefault(); });
+  });
+
+  // Menü am Handy auf- und zuklappen
+  var navBtn = document.querySelector(".navtoggle");
+  if (navBtn) {
+    navBtn.addEventListener("click", function () {
+      var open = document.getElementById("sidebar").classList.toggle("open");
+      navBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      navBtn.textContent = open ? "✕ Schließen" : "☰ Menü";
+    });
+  }
+
+  // Selects mit automatischem Absenden
+  document.querySelectorAll("select[data-autosubmit], input[type=checkbox][data-autosubmit]").forEach(function (s) {
+    s.addEventListener("change", function () { s.form.submit(); });
+  });
+
+  // PIN/PUK anzeigen (wird serverseitig protokolliert), nach 30 s wieder verbergen
+  document.querySelectorAll(".secret").forEach(function (box) {
+    var val = box.querySelector(".secret-val");
+    var btn = box.querySelector(".js-reveal");
+    var copy = box.querySelector(".js-copy");
+    var timer, plain = null;
+    function hide() {
+      val.textContent = "••••••"; box.classList.remove("shown");
+      btn.textContent = "Anzeigen"; copy.hidden = true; plain = null;
+    }
+    btn.addEventListener("click", function () {
+      if (plain !== null) { hide(); clearTimeout(timer); return; }
+      fetch(box.dataset.url, { method: "POST", headers: { "X-CSRF": csrf }, credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          plain = d.value; val.textContent = plain || "(leer)"; box.classList.add("shown");
+          btn.textContent = "Verbergen"; copy.hidden = false;
+          clearTimeout(timer); timer = setTimeout(hide, 30000);
+        })
+        .catch(function () { alert("Wert konnte nicht geladen werden (Sitzung abgelaufen?)."); });
+    });
+    copy.addEventListener("click", function () {
+      if (plain === null) return;
+      navigator.clipboard.writeText(plain).then(function () {
+        copy.textContent = "Kopiert ✓";
+        setTimeout(function () { copy.textContent = "Kopieren"; }, 1500);
+      });
+    });
+  });
+
+  // Eingaben für Geheimfelder sichtbar machen
+  document.querySelectorAll(".js-show-secrets").forEach(function (cb) {
+    cb.addEventListener("change", function () {
+      document.querySelectorAll(".js-secret-input").forEach(function (i) { i.type = cb.checked ? "text" : "password"; });
+    });
+  });
+})();
+
+// Text in die Zwischenablage kopieren
+document.querySelectorAll(".js-copytext").forEach(function (b) {
+  b.addEventListener("click", function () {
+    navigator.clipboard.writeText(b.dataset.text).then(function () {
+      b.textContent = "Kopiert ✓"; setTimeout(function () { b.textContent = "Kopieren"; }, 1500);
+    });
+  });
+});
+
+// Großansicht für Fotos
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll(".js-lightbox"));
+  if (!links.length) return;
+  var box = document.createElement("div");
+  box.className = "lightbox"; box.hidden = true;
+  box.innerHTML = '<button class="lb-close" title="Schließen">✕</button><button class="lb-prev">‹</button>' +
+    '<figure><img alt=""><figcaption></figcaption></figure><button class="lb-next">›</button>' +
+    '<a class="lb-dl btn small" download>⬇ Original</a>';
+  document.body.appendChild(box);
+  var img = box.querySelector("img"), cap = box.querySelector("figcaption"), dl = box.querySelector(".lb-dl"), idx = 0;
+  function show(i) {
+    idx = (i + links.length) % links.length;
+    img.src = links[idx].href; cap.textContent = links[idx].dataset.caption || "";
+    dl.href = links[idx].href + "?download=1"; box.hidden = false;
+  }
+  function close() { box.hidden = true; img.src = ""; }
+  links.forEach(function (a, i) { a.addEventListener("click", function (e) { e.preventDefault(); show(i); }); });
+  box.querySelector(".lb-close").addEventListener("click", close);
+  box.querySelector(".lb-prev").addEventListener("click", function () { show(idx - 1); });
+  box.querySelector(".lb-next").addEventListener("click", function () { show(idx + 1); });
+  box.addEventListener("click", function (e) { if (e.target === box) close(); });
+  document.addEventListener("keydown", function (e) {
+    if (box.hidden) return;
+    if (e.key === "Escape") close();
+    if (e.key === "ArrowLeft") show(idx - 1);
+    if (e.key === "ArrowRight") show(idx + 1);
+  });
+})();
+
+// Anzahl gewählter Fotos anzeigen
+document.querySelectorAll(".js-fileinput").forEach(function (inp) {
+  inp.addEventListener("change", function () {
+    var t = inp.parentNode.querySelector(".dz-text");
+    if (inp.files.length) t.innerHTML = "✓ " + inp.files.length + " Foto(s) ausgewählt – jetzt „Hochladen“ klicken";
+  });
+});
+
+// Drucken
+document.querySelectorAll(".js-print").forEach(function (b) { b.addEventListener("click", function () { window.print(); }); });
+
+// Rechte-Matrix: Vorlagen und Administrator
+document.querySelectorAll(".rechte").forEach(function (box) {
+  var admin = box.querySelector(".js-admin"), vorlage = box.querySelector(".js-vorlage");
+  function sync() {
+    box.querySelectorAll(".js-r").forEach(function (r) { r.disabled = admin.checked; });
+    box.querySelector(".rmatrix").classList.toggle("disabled", admin.checked);
+  }
+  admin.addEventListener("change", sync);
+  vorlage.addEventListener("change", function () {
+    var o = vorlage.selectedOptions[0];
+    if (!o || !o.value) return;
+    if (o.value === "__admin") { admin.checked = true; sync(); return; }
+    admin.checked = false;
+    var r = JSON.parse(o.dataset.rechte || "{}");
+    box.querySelectorAll(".js-r").forEach(function (inp) {
+      var m = inp.name.slice(2);
+      inp.checked = (r[m] || "") === inp.value;
+    });
+    sync();
+  });
+  sync();
+});
+
+// Module-Seite: Karte sofort hell/dunkel schalten
+document.querySelectorAll(".modcard .switch input").forEach(function (cb) {
+  cb.addEventListener("change", function () {
+    var card = cb.closest(".modcard");
+    card.classList.toggle("on", cb.checked); card.classList.toggle("off", !cb.checked);
+  });
+});
+
+// Verträge: Abschnitt „Versicherung“ nur bei Versicherungen bzw. KFZ zeigen
+(function () {
+  var kat = document.querySelector("form.form select[name=kategorie]");
+  var sparte = document.querySelector("form.form select[name=sparte]");
+  var teile = document.querySelectorAll("form.form [data-gruppe=vers]");
+  if (!kat || !teile.length) return;
+  function pruefen() {
+    var zeigen = kat.value === "Versicherung" || kat.value === "KFZ" || (sparte && sparte.value);
+    teile.forEach(function (t) { t.hidden = !zeigen; });
+  }
+  kat.addEventListener("change", pruefen);
+  pruefen();
+})();
+
+// Seitenleiste: aufgeklappte Gruppen merken (nur in diesem Browser)
+(function () {
+  var gruppen = document.querySelectorAll(".sidebar .nav-mod");
+  if (!gruppen.length) return;
+  var KEY = "hp-nav-offen", offen = [];
+  try { offen = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { offen = []; }
+  gruppen.forEach(function (d) {
+    if (offen.indexOf(d.dataset.mod) !== -1) d.open = true;
+    d.addEventListener("toggle", function () {
+      var liste = [];
+      gruppen.forEach(function (x) { if (x.open && !x.querySelector("a.active")) liste.push(x.dataset.mod); });
+      try { localStorage.setItem(KEY, JSON.stringify(liste)); } catch (e) { /* egal */ }
+    });
+  });
+  var aktiv = document.querySelector(".sidebar nav a.active");
+  if (aktiv && aktiv.scrollIntoView && window.innerWidth > 860) aktiv.scrollIntoView({ block: "nearest" });
+})();
+
+// „⋯ Mehr“-Menüs: beim Klick daneben oder mit Esc schließen
+(function () {
+  var menus = document.querySelectorAll("details.mehr");
+  if (!menus.length) return;
+  document.addEventListener("click", function (e) {
+    menus.forEach(function (m) { if (m.open && !m.contains(e.target)) m.open = false; });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") menus.forEach(function (m) { m.open = false; });
+  });
+})();
