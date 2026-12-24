@@ -78,3 +78,5 @@ Actions-Protokolle des bisherigen Repos werden dabei nicht mit veröffentlicht.
 - Geheimnisse, falls doch nötig, nur als Feldtyp `secret` (Fernet-verschlüsselt). Nie `*.key`, `*.db`
   oder `data/` committen.
 - Rechte immer prüfen: `need(entity, level, row)` bzw. `mod_level(modul)`.
+  `build_context()` liefert in `data` nur Bereiche mit Leserecht. `names`/`by_id` enthalten auch die übrigen: daraus höchstens
+  den Namen zeigen, nie Beträge oder Adressen. Passwort und 2FA des eigenen Kontos nur mit dem aktuellen Passwort ändern.

@@ -297,7 +297,7 @@ def anreichern(ctx):
                 fz[key].append(r)
     for v in data.get("vertraege", []):
         fz = fz_by.get(v.get("fahrzeug_id"))
-        if fz:
+        if fz and "_vertraege" in fz:  # fehlt, wenn der Benutzer die Fahrzeuge nicht sehen darf
             fz["_vertraege"].append(v)
     # Tankbuch: Verbrauch von voll bis voll, Preis pro Liter bzw. kWh
     for fz in data["fahrzeuge"]:

@@ -34,6 +34,10 @@
   <h2>{{ '📲' | symbol }} Fristen im iPhone-Kalender (iCloud, Mac, Outlook, Google)</h2>
   <p>Alle Fristen, die <strong>du</strong> im Portal siehst, erscheinen automatisch in deinem Kalender – mit Erinnerung 7 Tage vorher. Deine „nur für mich“-Einträge sind dabei, die privaten Einträge anderer nicht. Dein persönlicher Abo-Link:</p>
   <p><code class="copyline">{{ ics_url }}</code> <button type="button" class="btn small js-copytext" data-text="{{ ics_url }}">Kopieren</button></p>
+  <form method="post" action="{{ url_for('calendar_new_link') }}" data-confirm="Neuen Link erzeugen? Der alte gilt dann nicht mehr und du musst das Abo auf allen Geräten neu einrichten.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn small">Neuen Link erzeugen</button> <span class="help">Falls ein Gerät verloren ging oder jemand den Link kennt.</span>
+  </form>
   <div class="grid2 abo-hilfe">
     <div>
       <h3>iPhone</h3>
