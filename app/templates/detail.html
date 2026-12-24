@@ -15,6 +15,9 @@
     {% if entity == 'vertraege' and (row.sparte or row.kategorie == 'Versicherung') and perm('schaeden', 2) %}
       <a class="btn ghost" href="{{ url_for('entity_edit', entity='schaeden', vertrag_id=row.id, sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Schadenfall</a>
     {% endif %}
+    {% if entity == 'vertraege' and row.status != 'beendet' %}
+      <a class="btn ghost" href="{{ url_for('vertrag_kuendigung', vid=row.id) }}">✉️ Kündigungsschreiben</a>
+    {% endif %}
     {% if entity == 'vertraege' and perm('termine', 2) %}
       <a class="btn ghost" href="{{ url_for('entity_edit', entity='termine', vertrag_id=row.id, kategorie='Vertrag', sichtbarkeit=row.sichtbarkeit, next=request.path) }}">+ Termin</a>
     {% elif entity == 'konten' and perm('vertraege', 2) %}
@@ -27,7 +30,7 @@
     <details class="mehr">
       <summary class="btn ghost" title="Weitere Aktionen">⋯</summary>
       <div class="mehr-liste">
-        <form method="post" action="{{ url_for('entity_delete', entity=entity, rid=row.id) }}" data-confirm="{{ ent.singular }} „{{ title }}“ wirklich löschen? {{ cascade_hinweis }}">
+        <form method="post" action="{{ url_for('entity_delete', entity=entity, rid=row.id) }}" data-confirm="{{ ent.singular }} „{{ title }}“ löschen? Du findest den Eintrag danach 30 Tage lang im Papierkorb. {{ cascade_hinweis }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button class="danger-text">🗑 {{ ent.singular }} löschen</button>
         </form>
@@ -136,6 +139,8 @@
   {% endfor %}
   <p class="meta">Angelegt {{ row.created | replace('T', ' ') }} · zuletzt geändert {{ row.updated | replace('T', ' ') }}</p>
 </div>
+
+{% if extra.beitraege and (extra.beitraege.zeilen or can_edit) %}{% include "_beitragsverlauf.html" %}{% endif %}
 
 {% if bilder is not none %}
 <details class="card klappkarte" id="fotos" {{ 'open' if bilder_count }}>

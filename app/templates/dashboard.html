@@ -9,6 +9,8 @@
   </div>
 </div>
 
+{% for text, ziel in stoerungen %}<div class="flash error">⚠ {{ text }} <a href="{{ url_for(ziel) }}">Ansehen</a></div>{% endfor %}
+
 {% if ek %}
 <section class="card bilanz">
   <div class="pagehead slim"><h2>⚖️ {% if ansicht == 'haushalt' %}Einnahmen und Ausgaben des Haushalts{% else %}Deine Einnahmen und Ausgaben{% endif %} pro Monat</h2>

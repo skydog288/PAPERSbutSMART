@@ -5,7 +5,8 @@ Selbst gehostete private Haushaltsverwaltung (Flask + SQLite, Docker) für zwei 
 
 **Module:** Haushalt (core), Verträge & Fristen, Konten & Karten, Arbeit & Einkommen, Versicherungen und
 Notfallordner stehen in `app/app.py`. Eigene Dateien haben: Immobilien (`app/immobilien.py`), KFZ (`app/kfz.py`),
-Rechnungen (`app/rechnungen.py`), Altersvorsorge (`app/altersvorsorge.py`). Der Mailversand liegt in `app/mail_modul.py`.
+Rechnungen (`app/rechnungen.py`), Altersvorsorge (`app/altersvorsorge.py`), Haushaltsbuch (`app/haushaltsbuch.py`). Der Mailversand liegt in `app/mail_modul.py`,
+automatisches Backup und Papierkorb in `app/wartung.py`, Kündigungsschreiben und Beitragsverlauf in `app/vertrag_extras.py`.
 **Geplant:** Zählerstände aus Home Assistant, Status für Home Assistant.
 
 **Docker:** `Dockerfile` baut nur den Ordner `app/` ins Image (`.dockerignore` hält Daten, Tests und `.env` heraus).
@@ -66,6 +67,10 @@ Actions-Protokolle des bisherigen Repos werden dabei nicht mit veröffentlicht.
   `F("sichtbarkeit", …, options=SICHTBARKEIT)`. `owner_id` setzt `entity_edit` automatisch.
   `load_all()` filtert private Einträge anderer heraus, `row_level()` sperrt Direktzugriffe – niemals
   Tabellen an diesen beiden Stellen vorbei direkt für die Anzeige lesen.
+  Gelöscht wird über `entity_delete` (legt alles in den Papierkorb; abhängige Tabellen in `CASCADE` eintragen).
+  Beim Löschen privater Einträge `audit_verbergen()` aufrufen; Protokolltexte ohne Datensatz-Nummer dürfen keine
+  Namen aus privaten Einträgen enthalten.
+- Weiterleitungen auf Adressen aus Formularen oder Links nur über `intern()`, Texte in CSV-Dateien über `csv_text()`.
 - **Keine Passwörter speichern** – dafür gibt es Bitwarden (Feldtyp `url` mit Link zum Tresor-Eintrag).
   Links nur über den Filter `safe_url` ausgeben (nur http/https).
 - Geheimnisse, falls doch nötig, nur als Feldtyp `secret` (Fernet-verschlüsselt). Nie `*.key`, `*.db`

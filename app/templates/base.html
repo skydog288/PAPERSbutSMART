@@ -7,6 +7,12 @@
   <title>{% block title %}Übersicht{% endblock %} · {{ BRAND_NAME }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ APP_VERSION }}">
   <link rel="stylesheet" href="{{ url_for('branding_css') }}?v={{ APP_VERSION }}">
+  <link rel="manifest" href="{{ url_for('manifest') }}" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='branding/app-180.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ BRAND_NAME }}">
+  <meta name="theme-color" content="#14253d">
   <link rel="icon" type="image/png" href="{{ url_for('branding_file', name='favicon.png') }}">
 </head>
 <body class="{{ 'public' if not current_user }}">
@@ -72,6 +78,7 @@
         </div>
       </details>
       {% endif %}
+      <a href="{{ url_for('papierkorb') }}" class="{{ 'active' if request.endpoint == 'papierkorb' }}">🗑 Papierkorb</a>
       <a href="{{ url_for('account') }}" class="{{ 'active' if request.endpoint == 'account' }}">⚙️ Mein Konto</a>
     </nav>
     <div class="userbox">

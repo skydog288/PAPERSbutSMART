@@ -19,6 +19,9 @@ services:
     volumes:
       # Benanntes Volume – Daten bleiben bei Updates erhalten.
       - data:/data
+      # Automatische Backups: in .env einen Ordner auf einem anderen Laufwerk eintragen (BACKUP_ZIEL=/pfad/zum/ordner).
+      # Ohne Angabe ein eigenes Volume – das schützt nicht, wenn die Festplatte ausfällt.
+      - ${BACKUP_ZIEL:-backup}:/backup
     environment:
       TZ: ${TZ:-Europe/Berlin}
       # Nur für die Anleitung im Backup: Name des Datenspeichers (siehe ganz unten)
@@ -58,3 +61,5 @@ volumes:
     # Name des Datenspeichers. Wer schon mit dem alten Namen „haushaltsportal_data“ arbeitet,
     # trägt DATA_VOLUME=haushaltsportal_data in die Datei .env ein (oder zieht um, siehe README „Update“).
     name: ${DATA_VOLUME:-papersbutsmart_data}
+  backup:
+    name: papersbutsmart_backup

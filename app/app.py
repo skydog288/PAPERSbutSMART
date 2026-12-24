@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from calendar import monthrange
 from functools import lru_cache, wraps
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -29,7 +30,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.12.0"
+APP_VERSION = "1.13.0"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -179,6 +180,8 @@ ALL_ENTITIES = {
             F("geburtsdatum", "Geburtsdatum", "date"),
             F("email", "E-Mail", "email"),
             F("telefon", "Telefon / Handy", "tel"),
+            F("adresse", "Adresse", "textarea", rows=2, help="Absender für Kündigungsschreiben",
+              placeholder="z. B. Musterstraße 1, 12345 Musterstadt"),
             F("notiz", "Notiz", "textarea"),
         ],
         list_cols=["vorname", "nachname", "email", "telefon", "_einnahmen", "_konten", "_vertraege"],
@@ -343,6 +346,7 @@ ALL_ENTITIES = {
                    "Passwörter selbst gehören nicht ins Portal."),
             F("hotline", "Hotline", "tel"),
             F("kontakt_email", "E-Mail beim Anbieter", "email"),
+            F("anbieter_adresse", "Adresse des Anbieters", "textarea", rows=2, help="Für das Kündigungsschreiben"),
             F("notiz", "Notiz", "textarea", section="Sonstiges"),
         ],
         list_cols=["bezeichnung", "kategorie", "anbieter", "person_id", "_monatlich", "_ende", "_kuendigen_bis",
@@ -350,6 +354,7 @@ ALL_ENTITIES = {
     ),
     "termine": dict(
         title="Termine & Erinnerungen", singular="Termin", icon="⏰", module="vertraege",
+        extra_cols=[("tag_anker", "INTEGER")],  # eigentlicher Monatstag, z. B. 31 – auch wenn der Termin am 28.02. liegt
         display=["titel"], display_sep="", default_sort="datum",
         fields=[
             F("titel", "Titel", required=True,
@@ -382,6 +387,8 @@ import rechnungen  # noqa: E402
 import altersvorsorge  # noqa: E402
 import haushaltsbuch  # noqa: E402
 import mail_modul  # noqa: E402
+import vertrag_extras  # noqa: E402
+import wartung  # noqa: E402
 
 ERWEITERUNGEN = [immobilien, kfz, rechnungen, altersvorsorge, haushaltsbuch]
 for _m in ERWEITERUNGEN:
@@ -471,6 +478,12 @@ def init_db():
         id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, paperless_id INTEGER NOT NULL,
         titel TEXT, datum TEXT, korrespondent TEXT, created TEXT, username TEXT,
         UNIQUE(entity, entity_id, paperless_id))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS papierkorb (
+        id INTEGER PRIMARY KEY, entity TEXT NOT NULL, titel TEXT, sichtbarkeit TEXT, owner_id INTEGER,
+        geloescht TEXT NOT NULL, username TEXT, daten TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS beitragsverlauf (
+        id INTEGER PRIMARY KEY, vertrag_id INTEGER NOT NULL, gueltig_ab TEXT NOT NULL, beitrag TEXT, zahlweise TEXT,
+        created TEXT)""")
     for name, ent in ALL_ENTITIES.items():
         # owner_id: wer den Eintrag angelegt hat (für „nur für mich“)
         db.execute(f"CREATE TABLE IF NOT EXISTS {name} (id INTEGER PRIMARY KEY, created TEXT, updated TEXT, "
@@ -485,6 +498,16 @@ def init_db():
         for col, sqltype in ent.get("extra_cols", ()):  # interne Spalten ohne Formularfeld (z. B. für Importe)
             if col not in existing:
                 db.execute(f"ALTER TABLE {name} ADD COLUMN {col} {sqltype}")
+    # v1.12.1: Importe und Regeln haben jetzt „Sichtbar für“. Was nur aus privaten Umsätzen stammt, wird privat.
+    db.create_function("klein", 1, lambda t: (t or "").lower())
+    nur_privat = ("EXISTS (SELECT 1 FROM buchungen b WHERE {0} AND b.sichtbarkeit=? AND b.owner_id IS t.owner_id) "
+                  "AND NOT EXISTS (SELECT 1 FROM buchungen b WHERE {0} AND COALESCE(b.sichtbarkeit,'')<>?)")
+    for tab, passt in (("hb_importe", "b.import_id=t.id"),
+                       ("hb_regeln", "instr(klein(COALESCE(b.empfaenger,'') || ' ' || COALESCE(b.zweck,'')), "
+                                     "klein(t.suchbegriff)) > 0")):
+        db.execute(f"UPDATE {tab} AS t SET sichtbarkeit=? WHERE sichtbarkeit IS NULL AND " + nur_privat.format(passt),
+                   (PRIVAT, PRIVAT, PRIVAT))
+        db.execute(f"UPDATE {tab} SET sichtbarkeit=? WHERE sichtbarkeit IS NULL", (SICHTBARKEIT[0],))
     for idx, sql in (("ix_bilder", "bilder(entity, entity_id)"), ("ix_belege", "belege(entity, entity_id)"),
                      ("ix_belege_pl", "belege(paperless_id)"), ("ix_termine_datum", "termine(datum)")):
         db.execute(f"CREATE INDEX IF NOT EXISTS {idx} ON {sql}")
@@ -547,6 +570,29 @@ def audit(action, entity=None, entity_id=None, detail=""):
     db.commit()  # sofort speichern – sonst geht der Eintrag verloren, wenn danach nichts mehr gespeichert wird
 
 
+AUDIT_PRIVAT = "🔒 privater Eintrag"
+
+
+def audit_verbergen(entity, rid):
+    """Vor dem Löschen eines privaten Eintrags: Namen und Werte aus dem Protokoll nehmen. Danach ließe sich nicht mehr
+    erkennen, dass er privat war."""
+    get_db().execute("UPDATE audit SET detail=? WHERE entity=? AND entity_id=? AND COALESCE(detail,'')<>''",
+                     (AUDIT_PRIVAT, entity, rid))
+
+
+def intern(ziel):
+    """Ziel einer Weiterleitung, wenn es eine Seite im Portal ist – sonst leer (schützt vor Links auf fremde Seiten)."""
+    return ziel if ziel and re.fullmatch(r"/(?![/\\])[^\\\x00-\x20\x7f]*", ziel) else ""
+
+
+def csv_text(v):
+    """Text für CSV-Dateien: Was Excel als Formel ausführen würde (=, +, -, @ am Anfang), bekommt ein ' davor.
+    Telefonnummern und Zahlen wie +49 … bleiben, wie sie sind."""
+    if isinstance(v, str) and re.match(r"[=+\-@\t\r]", v) and not re.fullmatch(r"[+\-][\d\s.,/()\-]*", v):
+        return "'" + v
+    return v
+
+
 def client_ip():
     """IP des Aufrufers. Hinter dem Reverse-Proxy (BEHIND_PROXY=1) setzt ProxyFix die echte Adresse.
     Den Kopf X-Forwarded-For selbst auszuwerten wäre unsicher: den kann jeder Aufrufer frei erfinden."""
@@ -584,8 +630,7 @@ def add_months(d, months):
     m = d.month - 1 + months
     y = d.year + m // 12
     m = m % 12 + 1
-    import calendar
-    day = min(d.day, calendar.monthrange(y, m)[1])
+    day = min(d.day, monthrange(y, m)[1])
     return dt.date(y, m, day)
 
 
@@ -635,7 +680,10 @@ def contract_dates(r):
     if not ende:
         if not beginn:
             return res
+        ab = beginn, laufzeit
         ende = add_months(beginn, laufzeit) - dt.timedelta(days=1)
+    else:
+        ab = ende + dt.timedelta(days=1), 0
     if verl <= 0:  # befristet: endet von selbst, Kündigung nicht nötig
         res.update(ende=ende, tage=(ende - today).days, endet_selbst=True,
                    hinweis="Laufzeit abgelaufen" if ende < today else "endet von selbst")
@@ -644,9 +692,10 @@ def contract_dates(r):
     # automatisch verlängern, solange die Kündigungsfrist bereits verstrichen ist
     guard = 0
     while kuend < today and guard < 2000:
-        ende = add_months(ende + dt.timedelta(days=1), verl) - dt.timedelta(days=1)
-        kuend = add_months(ende, -frist) if frist else ende
         guard += 1
+        # immer vom Anfang aus rechnen – sonst bliebe ein Vertrag vom 31. nach dem Februar für immer beim 28.
+        ende = add_months(ab[0], ab[1] + verl * guard) - dt.timedelta(days=1)
+        kuend = add_months(ende, -frist) if frist else ende
     res["ende"], res["kuendigen_bis"] = ende, kuend
     res["tage"] = (kuend - today).days
     return res
@@ -699,9 +748,19 @@ def ist_versicherung(v):
     return bool(v.get("sparte")) or v.get("kategorie") == "Versicherung"
 
 
+def abgelaufen(r):
+    """True, wenn ein befristeter Vertrag schon von selbst geendet hat (auch wenn der Status noch „aktiv“ ist)."""
+    c = contract_dates(r)
+    return bool(c["endet_selbst"] and c["ende"] and c["ende"] < TODAY())
+
+
 def monatlich(r):
-    """Laufende Kosten eines Vertrags pro Monat (einmalige Zahlungen zählen nicht)."""
+    """Laufende Kosten eines Vertrags pro Monat. Einmalige Zahlungen, abgelaufene Verträge und solche, die erst noch
+    beginnen, zählen nicht."""
     if r.get("status") not in ("aktiv", "gekündigt"):
+        return 0.0
+    beginn = parse_date(r.get("beginn"))
+    if (beginn and beginn > TODAY()) or abgelaufen(r):
         return 0.0
     if r.get("status") == "gekündigt":
         ende = parse_date(r.get("gekuendigt_zum"))
@@ -752,6 +811,7 @@ if os.environ.get("BEHIND_PROXY", "0") == "1":
 
 app.jinja_env.filters["date"] = fmt_date
 app.jinja_env.filters["money"] = fmt_money
+app.jinja_env.filters["intern"] = intern
 URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.I)
 app.jinja_env.filters["tage"] = lambda v: (parse_date(v) - TODAY()).days if parse_date(v) else 0
 app.jinja_env.filters["safe_url"] = lambda v: v if v and URL_RE.match(str(v)) else ""  # nur http(s)-Links ausgeben
@@ -783,6 +843,7 @@ def csrf_token():
 app.jinja_env.globals.update(csrf_token=csrf_token, ENTITIES=ENTITIES, ROLES=ROLES,
                              COMPUTED_LABELS=COMPUTED_LABELS, APP_VERSION=APP_VERSION,
                              BELEG_ENTITIES=BELEG_ENTITIES,
+                             ZAHLWEISEN=ZAHLWEISEN,
                              MODULES=MODULES, ENABLED_MODULES=ENABLED_MODULES, WARN_DAYS=WARN_DAYS, PRIVAT=PRIVAT,
                              BRAND_NAME=BRAND_NAME, BRAND_SUBTITLE=BRAND_SUBTITLE,
                              BRAND_THEME=BRAND_THEME if BRAND_THEME in ("dark", "light", "auto") else "auto")
@@ -1181,12 +1242,12 @@ def ref_options(entity, ctx):
 
 
 def suggestions(entity):
+    """Vorschläge beim Tippen – ohne Werte aus privaten Einträgen anderer."""
     out = {}
-    db = get_db()
+    rows = load_all(entity)
     for f in ENTITIES[entity]["fields"]:
         if f.get("suggest"):
-            out[f["name"]] = [r[0] for r in db.execute(
-                f"SELECT DISTINCT {f['name']} FROM {entity} WHERE {f['name']} <> '' ORDER BY 1")]
+            out[f["name"]] = sorted({r[f["name"]] for r in rows if r.get(f["name"])})
     return out
 
 
@@ -1240,14 +1301,14 @@ def login():
         # Auch bei unbekanntem Namen ein Passwort prüfen, damit die Antwortzeit nichts verrät
         pw_ok = check_password_hash(row["password"] if row else _DUMMY_HASH, p)
         if row and pw_ok:
-            for k in keys:
-                FAILED.pop(k, None)
             nxt = request.args.get("next", "")
-            if row["totp_enabled"]:
+            if row["totp_enabled"]:  # Fehlversuche erst nach dem richtigen Code vergessen, sonst ließe er sich erraten
                 session.clear()
                 session.update(pending_uid=row["id"], pending_ts=time.time(), pending_next=nxt,
                                csrf=secrets.token_hex(16))
                 return redirect(url_for("login_2fa"))
+            for k in keys:
+                FAILED.pop(k, None)
             return _finish_login(row, nxt, totp_ok=False)
         _fehlversuch(keys)
         audit("Login fehlgeschlagen", detail=u)
@@ -1261,7 +1322,7 @@ def _finish_login(row, nxt, totp_ok):
     session.update(user=row["username"], role=row["role"], uid=row["id"], csrf=secrets.token_hex(16),
                    totp_ok=totp_ok, pwv=_pw_version(row))
     audit("Login" + (" (2FA)" if totp_ok else ""))
-    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard"))
+    return redirect(intern(nxt) or url_for("dashboard"))
 
 
 # --------------------------------------------------------------------------
@@ -1566,7 +1627,7 @@ def dashboard():
     if hb and ek:
         hb["rest"] = ek["rest"] - hb["schnitt"]
     wochentag = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][TODAY().weekday()]
-    return render_template("dashboard.html", fristen=fristen, vt=vt, ek=ek, im=im, kz=kz, hb=hb, names=names, data=data, ctx=ctx,
+    return render_template("dashboard.html", stoerungen=wartung.hinweise(user_rights()["admin"]), fristen=fristen, vt=vt, ek=ek, im=im, kz=kz, hb=hb, names=names, data=data, ctx=ctx,
                            ansicht=ansicht, ohne_person=ohne_person,
                            meine_name=names.get("personen", {}).get(meine_person, ""),
                            today_name=f"{wochentag}, {fmt_date(TODAY())}")
@@ -1587,7 +1648,8 @@ def versicherungs_check(ctx):
     vers = [v for v in data.get("vertraege", []) if ist_versicherung(v) and v.get("status") in ("aktiv", "gekündigt")]
     nach_sparte = {}
     for v in vers:
-        nach_sparte.setdefault(v.get("sparte") or "", []).append(v)
+        if not abgelaufen(v):
+            nach_sparte.setdefault(v.get("sparte") or "", []).append(v)
     personen = data.get("personen", [])
     einkommen = data.get("einkommen", []) if "einkommen" in data else []
     hat_kredit = any(v.get("kategorie") == "Kredit & Finanzierung" and v.get("status") == "aktiv"
@@ -1849,6 +1911,7 @@ def entity_detail(entity, rid):
         extra["calc"] = row["_calc"]
         extra["monat"] = row["_monat"]
         extra["rest"] = restzahlung(row, row["_calc"])
+        extra["beitraege"] = vertrag_extras.verlauf(row)
     if entity == "konten":
         extra["konto"] = dict(abb=row.get("_abb") or [], monat=row.get("_abb_monat") or 0,
                               gebuehr=row.get("_gebuehr_monat") or 0, ein=row.get("_ein_monat") or 0)
@@ -1909,6 +1972,29 @@ def form_values(entity):
 
 
 
+def _stand(row):
+    """Fingerabdruck eines Datensatzes: Damit fällt beim Speichern auf, wenn ihn inzwischen jemand geändert hat."""
+    return hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+def _unterschiede(ent, gespeichert, eingabe, names):
+    """Lesbare Liste der Felder, die gespeichert anders sind als im Formular."""
+    out = []
+    for f in ent["fields"]:
+        a, b = gespeichert.get(f["name"]), eingabe.get(f["name"])
+        if f["type"] == "secret" or str(a or "") == str(b or ""):
+            continue
+
+        def text(v):
+            if v in (None, ""):
+                return "leer"
+            if f["type"] == "ref":
+                return names.get(f["ref"], {}).get(v, AUDIT_PRIVAT)
+            return fmt_date(v) if f["type"] == "date" else fmt_money(v) if f["type"] == "money" else str(v)[:80]
+        out.append(f"{f['label']}: gespeichert ist „{text(a)}“, in deinem Formular steht „{text(b)}“")
+    return out
+
+
 @app.route("/e/<entity>/neu", methods=["GET", "POST"])
 @app.route("/e/<entity>/<int:rid>/bearbeiten", methods=["GET", "POST"])
 @login_required("editor")
@@ -1924,12 +2010,16 @@ def entity_edit(entity, rid=None):
         need(entity, 2, row)
     else:
         need(entity, 2)
+    vorher = row or {}
+    stand = _stand(vorher) if rid else ""
+    request_stand = request.form.get("stand") or stand  # nach einem Eingabefehler gilt weiter der Stand vom Öffnen
     if request.method == "POST":
         vals = form_values(entity)
         names = build_context()[1]
         missing = [f["label"] for f in ent["fields"] if f.get("required") and not vals.get(f["name"])]
         bad_ref = [f["label"] for f in ent["fields"] if f["type"] == "ref" and vals.get(f["name"])
-                   and vals[f["name"]] not in names.get(f["ref"], {})]
+                   and vals[f["name"]] not in names.get(f["ref"], {})
+                   and vals[f["name"]] != vorher.get(f["name"])]  # bisherige private Zuordnung darf bleiben
         bad_url = [f["label"] for f in ent["fields"] if f["type"] == "url" and vals.get(f["name"])
                    and not URL_RE.match(vals[f["name"]])]
         if missing:
@@ -1938,6 +2028,12 @@ def entity_edit(entity, rid=None):
             flash("Ungültige Auswahl: " + ", ".join(bad_ref), "error")
         elif bad_url:
             flash("Bitte eine vollständige Adresse mit https:// eintragen: " + ", ".join(bad_url), "error")
+        elif rid and request.form.get("stand") and request.form["stand"] != stand:
+            diff = _unterschiede(ent, vorher, vals, names)
+            flash("Nicht gespeichert: Dieser Eintrag wurde geändert, während du ihn bearbeitet hast. "
+                  + ("; ".join(diff) + ". " if diff else "")
+                  + "Bitte das Formular anpassen und noch einmal speichern. Dann gilt, was im Formular steht.", "error")
+            request_stand = stand
         else:
             now = dt.datetime.now().isoformat(timespec="seconds")
             changed = []
@@ -1967,6 +2063,8 @@ def entity_edit(entity, rid=None):
                 db.execute(f"UPDATE {entity} SET {', '.join(c + '=?' for c in cols)}, updated=? WHERE id=?",
                            [vals[c] for c in cols] + [now, rid])
                 db.commit()
+                if entity == "vertraege":
+                    vertrag_extras.merken(db, vorher, vals)
                 audit("Geändert", entity, rid, "; ".join(changed)[:2000])
                 flash(f"{ent['singular']} gespeichert." + (" Er ist jetzt nur noch für dich sichtbar."
                                                             if "owner_id" in cols else ""), "ok")
@@ -1982,9 +2080,7 @@ def entity_edit(entity, rid=None):
             if request.form.get("weiter"):
                 return redirect(url_for("entity_edit", entity=entity))
             nxt = request.form.get("next", "")
-            if nxt.startswith("/") and not nxt.startswith("//"):
-                return redirect(nxt)
-            return redirect(url_for("entity_detail", entity=entity, rid=rid))
+            return redirect(intern(nxt) or url_for("entity_detail", entity=entity, rid=rid))
         row = {**(row or {}), **{k: v for k, v in vals.items()}}
         for f in ent["fields"]:
             if f["type"] == "secret":
@@ -2000,7 +2096,18 @@ def entity_edit(entity, rid=None):
                             and (f.get("ref_filter") != "versicherung" or ist_versicherung(ctx[2][f["ref"]][i])))
                         or (row and row.get(f["name"]) == i)]
             for f in ent["fields"] if f["type"] == "ref"}
-    return render_template("form.html", entity=entity, ent=ent, row=row, rid=rid, refs=refs,
+    for f in ent["fields"]:
+        if f["type"] != "ref":
+            continue
+        # Zuordnung zu einem privaten Eintrag des anderen: zeigen, dass es sie gibt, und beim Speichern behalten
+        alt = vorher.get(f["name"])
+        if alt and alt not in ctx[1][f["ref"]]:
+            refs[f["name"]].insert(0, (alt, "🔒 privater Eintrag (Zuordnung bleibt)"))
+        # Neuer Eintrag zu etwas Privatem (z. B. Tanken beim privaten Auto): auch „nur für mich“ vorschlagen
+        if not rid and request.method == "GET" and "sichtbarkeit" in row and "sichtbarkeit" not in request.args:
+            if (ctx[2][f["ref"]].get(row.get(f["name"])) or {}).get("sichtbarkeit") == PRIVAT:
+                row["sichtbarkeit"] = PRIVAT
+    return render_template("form.html", entity=entity, ent=ent, row=row, rid=rid, refs=refs, stand=request_stand,
                            suggest=suggestions(entity))
 
 
@@ -2029,10 +2136,19 @@ def termin_erledigt(rid):
     d = parse_date(row.get("datum")) or TODAY()
     now = dt.datetime.now().isoformat(timespec="seconds")
     if intervall > 0:
-        neu = add_months(d, intervall)
-        while neu < TODAY():  # lange liegen gelassen: auf den nächsten Termin in der Zukunft springen
-            neu = add_months(neu, intervall)
-        db.execute("UPDATE termine SET datum=?, status='offen', updated=? WHERE id=?", (neu.isoformat(), now, rid))
+        # Monatstag merken: Ein Termin am 31. liegt im Februar am 28., danach aber wieder am 31.
+        tag = to_int(row.get("tag_anker"), 0)
+        if d.day != min(tag, monthrange(d.year, d.month)[1]):
+            tag = d.day  # neu angelegt oder von Hand verschoben
+        monat, n = d.replace(day=1), 0
+        while True:  # lange liegen gelassen: auf den nächsten Termin in der Zukunft springen
+            n += intervall
+            m = add_months(monat, n)
+            neu = m.replace(day=min(tag, monthrange(m.year, m.month)[1]))
+            if neu >= TODAY():
+                break
+        db.execute("UPDATE termine SET datum=?, tag_anker=?, status='offen', updated=? WHERE id=?",
+                   (neu.isoformat(), tag, now, rid))
         audit("Termin erledigt", "termine", rid, f"{fmt_date(d)} erledigt, nächster Termin {fmt_date(neu)}")
         flash(f"Erledigt – nächster Termin am {fmt_date(neu)}.", "ok")
     else:
@@ -2043,7 +2159,8 @@ def termin_erledigt(rid):
     return redirect(url_for("entity_detail", entity="termine", rid=rid))
 
 
-CASCADE = {"mietverhaeltnisse": [("mietzahlungen", "mietverhaeltnis_id")], **{k: v for m in ERWEITERUNGEN for k, v in getattr(m, "CASCADE", {}).items()}}
+CASCADE = {"mietverhaeltnisse": [("mietzahlungen", "mietverhaeltnis_id")],
+           "vertraege": [("beitragsverlauf", "vertrag_id")], **{k: v for m in ERWEITERUNGEN for k, v in getattr(m, "CASCADE", {}).items()}}
 CASCADE_HINWEIS = {"schaeden": "Fotos dieses Schadenfalls werden mitgelöscht, verknüpfte Paperless-Dokumente bleiben "
                                "in Paperless.",
                    "einkommen": "Tipp: Status „beendet“ behält die Historie, z. B. für frühere Arbeitgeber.",
@@ -2068,12 +2185,21 @@ def entity_delete(entity, rid):
         abort(404)
     need(entity, 2, dict(row))
     name = display_name(entity, dict(row))
+    privat = dict(row).get("sichtbarkeit") == PRIVAT
+    if privat:
+        audit_verbergen(entity, rid)
+    # Alles zusammen in den Papierkorb legen. Die Fotodateien bleiben liegen, bis er geleert wird.
+    wartung.ablegen(db, entity, dict(row), [
+        (e2, col, dict(z)) for e2, col in CASCADE.get(entity, [])
+        for z in db.execute(f"SELECT * FROM {e2} WHERE {col}=?", (rid,)).fetchall()])
     # Abhängige Datensätze mitlöschen (z. B. km-Stände eines Fahrzeugs)
     for e2, col in CASCADE.get(entity, []):
         ids = [r[0] for r in db.execute(f"SELECT id FROM {e2} WHERE {col}=?", (rid,))]
         for i in ids:
+            if (dict(db.execute(f"SELECT * FROM {e2} WHERE id=?", (i,)).fetchone())).get("sichtbarkeit") == PRIVAT:
+                audit_verbergen(e2, i)
             db.execute("DELETE FROM belege WHERE entity=? AND entity_id=?", (e2, i))
-            delete_images(e2, i)
+            db.execute("DELETE FROM bilder WHERE entity=? AND entity_id=?", (e2, i))
         db.execute(f"DELETE FROM {e2} WHERE {col}=?", (rid,))
     # Verweise auf diesen Datensatz lösen
     for e2, ent2 in ALL_ENTITIES.items():
@@ -2082,10 +2208,11 @@ def entity_delete(entity, rid):
                 db.execute(f"UPDATE {e2} SET {f2['name']} = NULL WHERE {f2['name']} = ?", (rid,))
     db.execute(f"DELETE FROM {entity} WHERE id = ?", (rid,))
     db.execute("DELETE FROM belege WHERE entity = ? AND entity_id = ?", (entity, rid))
-    delete_images(entity, rid)
+    db.execute("DELETE FROM bilder WHERE entity = ? AND entity_id = ?", (entity, rid))
     db.commit()
-    audit("Gelöscht", entity, rid, name)
-    flash(f"{ent['singular']} „{name}“ gelöscht.", "ok")
+    audit("Gelöscht", entity, rid, AUDIT_PRIVAT if privat else name)
+    flash(f"{ent['singular']} „{name}“ gelöscht. Im 🗑 Papierkorb lässt sich das {wartung.TAGE_PAPIERKORB} Tage lang "
+          "rückgängig machen.", "ok")
     return redirect(url_for("entity_list", entity=entity))
 
 
@@ -2305,8 +2432,7 @@ def bild_delete(bid):
     audit("Foto gelöscht", b["entity"], b["entity_id"], b["beschreibung"] or b["kategorie"])
     flash("Foto gelöscht.", "ok")
     back = request.form.get("next", "")
-    return redirect(back if back.startswith("/") and not back.startswith("//")
-                    else url_for("entity_detail", entity=b["entity"], rid=b["entity_id"]))
+    return redirect(intern(back) or url_for("entity_detail", entity=b["entity"], rid=b["entity_id"]))
 
 
 # --------------------------------------------------------------------------
@@ -2633,6 +2759,8 @@ def export_csv(entity):
                 v = fmt_date(v)
             elif f["type"] == "money" and v:
                 v = str(v).replace(".", ",")
+            if f["type"] not in ("money", "number", "int", "date"):
+                v = csv_text(v)
             line.append(v if v is not None else "")
         line += [computed_value(entity, r, c, ctx) for c in extra]
         w.writerow(line)
@@ -2681,6 +2809,8 @@ def import_csv(entity):
                     if not f:
                         continue
                     v = (line.get(h) or "").strip()
+                    if v[:1] == "'" and csv_text(v[1:]) == v:  # Schutzzeichen aus dem eigenen Export wieder entfernen
+                        v = v[1:]
                     if f["type"] == "ref":
                         vals[f["name"]] = name_to_id[f["ref"]].get(v.lower()) if v else None
                         if v and vals[f["name"]] is None:
@@ -2781,7 +2911,9 @@ def _db_snapshot(path):
 def _komplett_zip(ziel):
     """Schreibt ein Komplett-Backup (Datenbank, Schlüssel, Fotos, Branding) als ZIP-Datei nach `ziel`."""
     import zipfile
-    dbtmp = ziel + ".db"
+    import tempfile
+    fd, dbtmp = tempfile.mkstemp(dir=DATA_DIR, prefix=".backup_db_", suffix=".tmp")  # nie auf ein Netzlaufwerk
+    os.close(fd)
     try:
         _db_snapshot(dbtmp)
         with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
@@ -2962,6 +3094,9 @@ def backup():
         anzahl = get_db().execute("SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM bilder").fetchone()
         return render_template("backup.html", fotos=anzahl[0], fotos_mb=anzahl[1] / 1024 / 1024,
                                sicherungen=_sicherungen(), behalten=SICHERUNGEN_BEHALTEN,
+                               auto=wartung.liste(), acfg=wartung.einstellungen(get_db()),
+                               auto_eigener=wartung.ordner()[1], auto_gleich=wartung.gleiches_laufwerk(),
+                               auto_optionen=wartung.BEHALTEN_OPTIONEN, auto_monate=wartung.MONATE_BEHALTEN,
                                max_mb=WIEDERHERSTELLEN_MAX_MB,
                                key_aus_env=bool(os.environ.get("ENCRYPTION_KEY")))
     fd, tmp = tempfile.mkstemp(dir=DATA_DIR, prefix=".backup_", suffix=".tmp")
@@ -2998,10 +3133,13 @@ def backup_sicherung(datei):
 def backup_wiederherstellen():
     import tempfile
     datei = request.files.get("datei")
+    auto = request.form.get("auto")  # eines der automatischen Backups statt einer hochgeladenen Datei
+    if auto and auto not in {b["datei"] for b in wartung.liste()}:
+        abort(404)
     if (request.form.get("bestaetigung") or "").strip().upper() != "WIEDERHERSTELLEN":
         flash("Zur Sicherheit bitte das Wort WIEDERHERSTELLEN in das Feld tippen.", "error")
         return redirect(url_for("backup"))
-    if not datei or not datei.filename:
+    if not auto and (not datei or not datei.filename):
         flash("Bitte die ZIP-Datei des Komplett-Backups auswählen.", "error")
         return redirect(url_for("backup"))
     if not _WIEDERHERSTELLEN_SPERRE.acquire(blocking=False):
@@ -3011,7 +3149,11 @@ def backup_wiederherstellen():
     os.close(fd)
     wer = session.get("user")
     try:
-        datei.save(tmp)
+        if auto:
+            import shutil
+            shutil.copyfile(os.path.join(wartung.ordner()[0], auto), tmp)
+        else:
+            datei.save(tmp)
         if "db" in g:  # eigene Verbindung schließen, bevor die Datenbank ausgetauscht wird
             g.pop("db").close()
         sicherung = backup_einspielen(tmp)
@@ -3300,12 +3442,19 @@ def account():
 @login_required("admin")
 def audit_log():
     q = request.args.get("q", "").strip()
-    sql = "SELECT * FROM audit"
-    args = []
-    if q:
-        sql += " WHERE username LIKE ? OR action LIKE ? OR detail LIKE ? OR entity LIKE ?"
-        args = [f"%{q}%"] * 4
-    rows = get_db().execute(sql + " ORDER BY id DESC LIMIT 1000", args).fetchall()
+    db = get_db()
+    # Private Einträge anderer: Der Vorgang bleibt sichtbar, Namen und Werte nicht (auch nicht über die Suche)
+    fremd = {(e, r[0]) for e in _private_tabellen() for r in db.execute(
+        f"SELECT id FROM {e} WHERE sichtbarkeit=? AND owner_id IS NOT ?", (PRIVAT, current_uid()))}
+    rows = []
+    for r in db.execute("SELECT * FROM audit ORDER BY id DESC"):
+        r = dict(r)
+        if (r["entity"], r["entity_id"]) in fremd:
+            r["detail"] = AUDIT_PRIVAT
+        if not q or any(q.lower() in str(r[k] or "").lower() for k in ("username", "action", "detail", "entity")):
+            rows.append(r)
+            if len(rows) >= 1000:
+                break
     return render_template("audit.html", rows=rows, q=q)
 
 
@@ -3358,6 +3507,17 @@ html[data-theme="dark"] {{ --link: {_mix(p, white, .35)}; --accent: {_mix(a, a, 
     return Response(css, mimetype="text/css", headers={"Cache-Control": "public, max-age=300"})
 
 
+@app.route("/manifest.webmanifest")
+def manifest():
+    """Angaben für „Zum Home-Bildschirm“: Name, Symbol und Start ohne Browserleiste."""
+    symbole = [dict(src=url_for("static", filename=f"branding/app-{n}.png"), sizes=f"{n}x{n}", type="image/png")
+               for n in (192, 512)]
+    return Response(json.dumps(dict(name=BRAND_NAME, short_name=BRAND_NAME, lang="de", start_url=url_for("dashboard"),
+                                    scope=url_for("dashboard"), display="standalone", background_color="#14253d",
+                                    theme_color="#14253d", icons=symbole), ensure_ascii=False),
+                    mimetype="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.route("/health")
 def health():
     return "ok"
@@ -3381,10 +3541,12 @@ def badreq(e):
 
 
 mail_modul.register(sys.modules[__name__])
+vertrag_extras.register(sys.modules[__name__])
+wartung.register(sys.modules[__name__])
 for _m, _fn in _hook("register"):
     _fn(sys.modules[__name__])
 init_db()
-if os.environ.get("MAIL_PLANER", "1") != "0":  # täglicher Versand der Erinnerungs-Mails
+if os.environ.get("MAIL_PLANER", "1") != "0":  # täglicher Mailversand, Backup, Papierkorb leeren
     mail_modul.start_planer()
 with sqlite3.connect(DB_PATH) as _db:
     apply_modules(_module_aus_db(_db))

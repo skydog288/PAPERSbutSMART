@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Kündigung – {{ titel }}{% endblock %}
+{% block content %}
+<div class="pagehead noprint">
+  <h1><a class="crumb" href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">📄 {{ titel }}</a> / Kündigung</h1>
+</div>
+<form class="card form noprint" method="post" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if calc.kuendigen_bis %}<div class="flash info">Die Kündigung muss spätestens am <strong>{{ calc.kuendigen_bis | date }}</strong> beim Anbieter sein, damit der Vertrag zum {{ calc.ende | date }} endet.</div>
+  {% elif calc.endet_selbst %}<div class="flash info">Dieser Vertrag endet am {{ calc.ende | date }} von selbst. Eine Kündigung ist dafür normalerweise nicht nötig.</div>
+  {% else %}<div class="flash info">Ohne Vertragsbeginn kennt das Portal das Laufzeitende nicht. Der Brief kündigt darum zum nächstmöglichen Zeitpunkt.</div>{% endif %}
+  <div class="formgrid">
+    <label><span>Dein Name</span><input name="name" value="{{ w.name }}"></label>
+    <label><span>Empfänger</span><input name="empfaenger" value="{{ w.empfaenger }}"></label>
+    <label><span>Deine Adresse</span><textarea name="absender" rows="2" placeholder="Musterstraße 1&#10;12345 Musterstadt">{{ w.absender }}</textarea></label>
+    <label><span>Adresse des Empfängers</span><textarea name="empfaenger_adresse" rows="2" placeholder="Straße und Hausnummer&#10;PLZ und Ort">{{ w.empfaenger_adresse }}</textarea></label>
+    <label><span>Wie kündigen?</span><select name="art">{% for k, t in arten.items() %}<option value="{{ k }}" {{ 'selected' if k == w.art }}>{{ t }}</option>{% endfor %}</select></label>
+    <label><span>Vertrag endet zum</span><input type="date" name="zum" value="{{ w.zum }}"></label>
+    <label><span>Grund (nur außerordentlich)</span><input name="grund" value="{{ w.grund }}" placeholder="z. B. Beitragserhöhung zum 01.01."></label>
+    <label><span>Datum des Briefs</span><input type="date" name="datum" value="{{ w.datum }}"></label>
+  </div>
+  <p><label class="check inline"><input type="checkbox" name="widerruf" value="1" {{ 'checked' if w.widerruf }}> Einzugsermächtigung widerrufen</label></p>
+  <p><label class="check inline"><input type="checkbox" name="merken" value="1" {{ 'checked' if w.merken }}> Adressen für das nächste Mal merken</label></p>
+  <div class="formactions">
+    <button class="btn">Brief aktualisieren</button>
+    <button type="button" class="btn primary js-print">🖨 Drucken / als PDF</button>
+    {% if v.status == 'aktiv' %}<button class="btn" name="aktion" value="eintragen">✓ Ist verschickt – als gekündigt eintragen</button>{% endif %}
+  </div>
+  <p class="help">Nach Änderungen erst „Brief aktualisieren“, dann drucken und unterschreiben. Ob eine E-Mail reicht, steht im Vertrag. Am besten so verschicken, dass du den Zugang nachweisen kannst. Mustertext ohne Gewähr, keine Rechtsberatung.</p>
+</form>
+
+<article class="card brief kuendigung">
+  <p class="pre">{{ w.name or '______________________' }}
+{{ w.absender or '______________________' }}</p>
+  <p class="pre anschrift">{{ w.empfaenger or '______________________' }}
+{{ w.empfaenger_adresse or '______________________' }}</p>
+  <p class="num">{{ w.datum | date }}</p>
+  <h2>Kündigung: {{ v.bezeichnung }}</h2>
+  <p>{% if v.vertragsnummer %}Vertragsnummer: <strong>{{ v.vertragsnummer }}</strong><br>{% endif %}{% if v.kundennummer %}Kundennummer: <strong>{{ v.kundennummer }}</strong>{% endif %}</p>
+  <p>Sehr geehrte Damen und Herren,</p>
+  {% for a in absaetze %}<p>{{ a }}</p>{% endfor %}
+  <p>Mit freundlichen Grüßen</p>
+  <p class="unterschrift">______________________<br>{{ w.name }}</p>
+</article>
+{% endblock %}

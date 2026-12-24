@@ -91,6 +91,8 @@ def entities(F, SICHTBARKEIT, PRIVAT_HILFE):
                 F("reihenfolge", "Reihenfolge", "int",
                   help="Passen mehrere Regeln, gewinnt die kleinere Zahl (danach der längere Suchbegriff)"),
                 F("aktiv", "Aktiv", "select", options=["ja", "nein"], default="ja"),
+                F("sichtbarkeit", "Sichtbar für", "select", options=SICHTBARKEIT, default="gemeinsam",
+                  help=PRIVAT_HILFE + " Private Regeln gelten nur beim eigenen Import."),
                 F("notiz", "Notiz", "textarea"),
             ],
             list_cols=["suchbegriff", "kategorie", "vertrag_id", "konto_id", "_treffer", "aktiv"],
@@ -114,6 +116,7 @@ def entities(F, SICHTBARKEIT, PRIVAT_HILFE):
                 F("datei", "Datei"), F("konto_id", "Konto", "ref", ref="konten", module="konten"),
                 F("format", "Erkannt als"), F("anzahl", "Neu", "int"), F("doppelt", "Schon vorhanden", "int"),
                 F("von", "Von", "date"), F("bis", "Bis", "date"),
+                F("sichtbarkeit", "Sichtbar für", "select", options=SICHTBARKEIT, default="gemeinsam"),
             ],
             list_cols=["datei", "konto_id", "anzahl", "von", "bis"],
         ),
@@ -394,11 +397,11 @@ def importieren(text, konto_id, sichtbarkeit, dateiname):
         b["kategorie"], b["vertrag_id"], b["kat_quelle"] = sortieren(b, regeln, vertraege, einkommen)
         b["import_hash"] = h
         neu.append(b)
-    cur = db.execute("INSERT INTO hb_importe (datei, konto_id, format, anzahl, doppelt, von, bis, owner_id, created, "
-                     "updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    cur = db.execute("INSERT INTO hb_importe (datei, konto_id, format, anzahl, doppelt, von, bis, sichtbarkeit, "
+                     "owner_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (dateiname[:200], konto_id, beschreibung[:200], len(neu), doppelt,
                       min((b["datum"] for b in neu), default=""), max((b["datum"] for b in neu), default=""),
-                      uid, now, now))
+                      sichtbarkeit, uid, now, now))
     iid = cur.lastrowid
     for b in neu:
         db.execute("INSERT INTO buchungen (datum, betrag, art, empfaenger, zweck, kategorie, konto_id, vertrag_id, "
@@ -660,7 +663,9 @@ def register(portal):
                         flash(erg["fehler"], "error")
                     else:
                         P.audit("Umsätze importiert", "buchungen", None,
-                                f"{erg['neu']} neu, {erg['doppelt']} schon vorhanden ({ctx[1]['konten'][kid]})")
+                                f"{erg['neu']} neu, {erg['doppelt']} schon vorhanden "
+                                + (f"({ctx[1]['konten'][kid]})" if P.PRIVAT not in (sicht, konto.get("sichtbarkeit"))
+                                   else f"({P.AUDIT_PRIVAT})"))
                         teile = [f"{erg['neu']} Umsätze übernommen"]
                         if erg["doppelt"]:
                             teile.append(f"{erg['doppelt']} waren schon da")
@@ -682,19 +687,22 @@ def register(portal):
         zugriff(2)
         db = P.get_db()
         imp = db.execute("SELECT * FROM hb_importe WHERE id=?", (iid,)).fetchone()
-        if not imp:
+        if not imp or P.fremd_privat(dict(imp)):
             abort(404)
         n = 0
         for b in P.load_all("buchungen"):
             if b.get("import_id") == iid and P.row_level("buchungen", b) >= 2:
                 P.delete_images("buchungen", b["id"])
+                if b.get("sichtbarkeit") == P.PRIVAT:
+                    P.audit_verbergen("buchungen", b["id"])
                 db.execute("DELETE FROM belege WHERE entity='buchungen' AND entity_id=?", (b["id"],))
                 db.execute("DELETE FROM buchungen WHERE id=?", (b["id"],))
                 n += 1
         if not db.execute("SELECT 1 FROM buchungen WHERE import_id=?", (iid,)).fetchone():
             db.execute("DELETE FROM hb_importe WHERE id=?", (iid,))
         db.commit()
-        P.audit("Import rückgängig gemacht", "buchungen", None, f"{n} Umsätze aus {imp['datei']}")
+        P.audit("Import rückgängig gemacht", "buchungen", None, f"{n} Umsätze aus "
+                + (P.AUDIT_PRIVAT if imp["sichtbarkeit"] == P.PRIVAT else imp["datei"]))
         flash(f"Import rückgängig gemacht: {n} Umsätze gelöscht.", "ok")
         return redirect(url_for("haushaltsbuch_import"))
 
@@ -724,10 +732,13 @@ def register(portal):
                 such = (request.form.get(f"such_{gid}") or "").strip()
                 if ids and request.form.get(f"regel_{gid}") and such and _norm(such) not in vorhandene:
                     art = erlaubt[ids[0]].get("art")
-                    db.execute("INSERT INTO hb_regeln (suchbegriff, feld, kategorie, richtung, aktiv, owner_id, "
-                               "created, updated) VALUES (?, ?, ?, ?, 'ja', ?, ?, ?)",
+                    db.execute("INSERT INTO hb_regeln (suchbegriff, feld, kategorie, richtung, aktiv, "
+                               "sichtbarkeit, owner_id, created, updated) VALUES (?, ?, ?, ?, 'ja', ?, ?, ?, ?)",
                                (such[:100], REGEL_FELDER[0], kat,
-                                "nur Einnahmen" if art == "Einnahme" else "nur Ausgaben", P.current_uid(), now, now))
+                                "nur Einnahmen" if art == "Einnahme" else "nur Ausgaben",
+                                # nur aus privaten Umsätzen: Die Regel würde sonst den Händler verraten
+                                P.PRIVAT if all(erlaubt[i].get("sichtbarkeit") == P.PRIVAT for i in ids)
+                                else P.SICHTBARKEIT[0], P.current_uid(), now, now))
                     vorhandene.add(_norm(such))
                     regeln_neu += 1
             db.commit()
@@ -751,4 +762,4 @@ def register(portal):
         P.audit("Regeln angewendet", "buchungen", None, f"{n} Umsätze geändert")
         flash(f"Regeln angewendet: {n} Umsätze neu sortiert. Von Hand sortierte bleiben unverändert.", "ok")
         nxt = request.form.get("next", "")
-        return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("haushaltsbuch_uebersicht"))
+        return redirect(P.intern(nxt) or url_for("haushaltsbuch_uebersicht"))

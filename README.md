@@ -28,6 +28,8 @@ Selbst gehostete, private Haushaltsverwaltung im **Navy/Orange-Design**. Sie lä
 - **Bitwarden:** Pro Vertrag ein Link zum passenden Tresor-Eintrag → Knopf „🔑 In Bitwarden öffnen“. Das Portal speichert **keine Passwörter**. So bleibt Bitwarden der einzige Ort dafür.
   - So kommst du an den Link: Bitwarden-Web-Tresor öffnen, Eintrag anklicken, Adresse oben aus dem Browser kopieren (`https://vault.bitwarden.com/#/vault?itemId=…` bzw. `vault.bitwarden.eu`).
 - **Kundenportal:** Link zur Anmeldeseite des Anbieters.
+- **✉️ Kündigungsschreiben:** Auf der Vertragsseite öffnet sich ein fertiger Brief mit Vertragsnummer, richtigem Datum und Adressen, zum Drucken oder als PDF. Möglich sind fristgerecht, zum nächstmöglichen Zeitpunkt und außerordentlich mit Grund. Danach lässt sich der Vertrag mit einem Klick als gekündigt eintragen. *Mustertext ohne Gewähr, keine Rechtsberatung.*
+- **📈 Beitragsverlauf:** Ändert sich der Beitrag, merkt sich das Portal den alten und zeigt, wann er um wie viel gestiegen ist. Frühere Beiträge lassen sich nachtragen.
 - **Dokumente aus Paperless** (Police, Rechnungen, Kündigungsbestätigung) mit Vorschaubild verknüpfen, siehe unten.
 
 ### Konten & Karten
@@ -160,9 +162,16 @@ Für alles, was nicht als Vertrag läuft: Einkaufen, Tanken, Essen gehen, Kleidu
 - **Wiederkehrend:** z. B. *alle 12 Monate*. Mit **„✓ Erledigt“** springt der Termin automatisch auf das nächste Datum.
 - Ein Termin kann zu einem Vertrag, einer Person, einer Immobilie oder einem Fahrzeug gehören.
 
+### Papierkorb
+Gelöschte Einträge liegen 30 Tage unter **🗑 Papierkorb**, mit Fotos, verknüpften Dokumenten und allem, was dazugehört (z. B. Tankbuch). Mit *Wiederherstellen* ist alles wieder da. Private Einträge sieht dort nur der Besitzer. Einzeln gelöschte Fotos und rückgängig gemachte Importe landen nicht im Papierkorb.
+
+### Gleichzeitig bearbeiten
+Ändern zwei Personen denselben Eintrag, warnt das Portal beim Speichern und zeigt, was sich unterscheidet. Es überschreibt nichts ohne Rückfrage.
+
 ### „gemeinsam“ oder „nur für mich“
 Jeder Vertrag und jeder Termin ist entweder **gemeinsam** (beide sehen ihn) oder **nur für mich**.
 - „Nur für mich“ sieht **ausschließlich**, wer den Eintrag angelegt hat. Das gilt auch für Administratoren und überall: Listen, Übersicht, Kosten, Suche, Kalender-Abo, Mails, CSV-Export.
+- Im **Protokoll** steht bei privaten Einträgen anderer nur, dass etwas geändert wurde – ohne Namen und Werte.
 - Wer einen bestehenden Eintrag auf „nur für mich“ **umstellt**, wird sein Besitzer, auch wenn ihn jemand anderes angelegt hat.
 - Unter **Benutzer & Rechte** zeigt das Portal, wie viele private Einträge jeder Benutzer hat (nur die Anzahl). Private Einträge **ohne Besitzer** (z. B. von einem gelöschten Benutzer) sieht niemand. Sie lassen sich dort mit einem Klick wieder auf „gemeinsam“ stellen.
 - Ausnahme: Das **Komplett-Backup** (nur Admin) enthält die ganze Datenbank, also auch private Einträge.
@@ -194,6 +203,10 @@ Unter **🗓 Fristenkalender** hat jeder Benutzer einen **persönlichen Abo-Link
 >
 > Der Link enthält einen geheimen Schlüssel. Wer ihn hat, sieht Termine und Vertragsnamen, aber keine Kosten. Neue Links für alle: Datei `ics.token` im Volume löschen und Container neu starten.
 
+## Als App auf dem Handy
+- **iPhone:** Portal in Safari öffnen → *Teilen → Zum Home-Bildschirm*. Es startet dann mit eigenem Symbol und ohne Browserleiste.
+- **Android:** in Chrome *⋮ → Zum Startbildschirm hinzufügen*.
+
 ## E-Mail-Erinnerungen
 
 1. **Admin:** *📧 E-Mail-Versand* → Mailserver eintragen, z. B. ein eigenes Postfach `portal@…`. Dazu die **Adresse des Portals** für die Links in den Mails, dann *Testmail senden*.
@@ -201,7 +214,7 @@ Unter **🗓 Fristenkalender** hat jeder Benutzer einen **persönlichen Abo-Link
    - *Verträge: letzter Kündigungstag und Vertragsende*
    - *Termine & Erinnerungen*
    - Erste Erinnerung 7 bis 90 Tage vorher.
-3. Das Portal prüft einmal täglich (Standard 07:00, auf Wunsch nur werktags). Pro Person kommt höchstens **eine Sammel-Mail** am Tag. Jede Frist wird nur dreimal gemeldet: zur ersten Erinnerung, 7 Tage vorher und am Fälligkeitstag.
+3. Das Portal prüft einmal täglich (Standard 07:00, auf Wunsch nur werktags). Pro Person kommt höchstens **eine Sammel-Mail** am Tag. Jede Frist wird nur dreimal gemeldet: zur ersten Erinnerung, 7 Tage vorher und am Fälligkeitstag. Ist der Mailserver nicht erreichbar, versucht es das Portal jede Stunde neu und zeigt einen Hinweis auf der Startseite.
 
 „Passwort vergessen?“ auf der Anmeldeseite funktioniert, sobald der Mailversand eingerichtet ist. Die 2FA bleibt dabei aktiv.
 
@@ -302,6 +315,18 @@ und wie gewohnt updaten. Fertig.
 Statt Schritt 3 geht auch: das Portal mit dem leeren neuen Datenspeicher starten, mit dem neuen Admin-Zugang anmelden (Passwort steht in `docker compose logs papersbutsmart`) und unter *💾 Backup → Backup wiederherstellen* die ZIP aus Schritt 1 hochladen.
 
 ### Backup & Wiederherstellen
+**Automatisch:** Jeden Tag (Standard 03:00 Uhr) legt das Portal ein Komplett-Backup an und prüft es. War der Server zu der Zeit aus, holt es das nach. Es bleiben die letzten 14 Backups und der erste Stand jedes Monats (6 Monate lang). Uhrzeit und Anzahl stehen unter *💾 Backup*. Klappt es nicht, erscheint beim Administrator ein Hinweis auf der Startseite, und das Portal versucht es jede Stunde neu.
+
+> **Wichtig – Backups auf ein anderes Laufwerk legen.** Ohne Angabe landen sie in einem eigenen Docker-Volume auf derselben Festplatte. Das hilft bei Fehlern, aber nicht bei einem Festplattendefekt. Besser: einen Ordner auf einem anderen Laufwerk anlegen und in `.env` eintragen:
+> ```bash
+> mkdir -p /pfad/zum/ordner && chown 1000:1000 /pfad/zum/ordner
+> ```
+> ```bash
+> BACKUP_ZIEL=/pfad/zum/ordner
+> ```
+> Danach `docker compose up -d`. Die Dateien enthalten den Schlüssel und alle privaten Einträge. Der Ordner sollte nur für dich zugänglich sein.
+
+**Von Hand:**
 - *💾 Backup → Komplett-Backup herunterladen* (nur Admin) erstellt eine ZIP-Datei mit allen Daten, Fotos, Logo und dem Schlüssel.
 - *💾 Backup → Backup wiederherstellen* spielt so eine ZIP-Datei wieder ein – auch für einen Umzug auf einen neuen Server. Dabei werden **alle jetzigen Daten ersetzt**. Zur Sicherheit muss man das Wort `WIEDERHERSTELLEN` eintippen.
 - Vorher prüft das Portal die Datei (vollständig, unbeschädigt, Schlüssel passt, mindestens ein Administrator) und legt den bisherigen Stand als **automatische Sicherung** ab. Die letzten drei stehen auf der Backup-Seite zum Herunterladen.

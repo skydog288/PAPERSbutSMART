@@ -6,7 +6,8 @@
 </div>
 <form class="card form" method="post" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  {% if (request.args.get('next') or '').startswith('/') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
+  {% if stand %}<input type="hidden" name="stand" value="{{ stand }}">{% endif %}
+  {% if request.args.get('next') | intern %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
   <div class="formgrid">
   {% for f in ent.fields %}
     {% set v = row.get(f.name) %}
@@ -57,7 +58,7 @@
   <div class="formactions">
     <button class="btn primary">Speichern</button>
     {% if not rid %}<button class="btn" name="weiter" value="1">Speichern &amp; weiteren anlegen</button>{% endif %}
-    <a class="btn ghost" href="{{ request.args.get('next') if (request.args.get('next') or '').startswith('/') else (url_for('entity_detail', entity=entity, rid=rid) if rid else url_for('entity_list', entity=entity)) }}">Abbrechen</a>
+    <a class="btn ghost" href="{{ request.args.get('next') | intern or (url_for('entity_detail', entity=entity, rid=rid) if rid else url_for('entity_list', entity=entity)) }}">Abbrechen</a>
   </div>
 </form>
 {% endblock %}

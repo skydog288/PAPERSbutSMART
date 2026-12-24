@@ -598,6 +598,4 @@ def register(portal):
             P.audit("km-Stand eingetragen", "fahrzeuge", fid, P.fmt_km(km))
             flash(f"km-Stand {P.fmt_km(km)} gespeichert.", "ok")
         nxt = request.form.get("next", "")
-        if nxt.startswith("/") and not nxt.startswith("//"):
-            return redirect(nxt)
-        return redirect(url_for("kfz_uebersicht"))
+        return redirect(P.intern(nxt) or url_for("kfz_uebersicht"))

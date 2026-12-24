@@ -49,6 +49,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <h2>Fristen prüfen</h2>
     <p class="help">Läuft automatisch täglich um {{ cfg.mail_uhrzeit }} Uhr. Hier kannst du sofort prüfen lassen – es werden nur neue Meldungen verschickt, niemand bekommt etwas doppelt.</p>
+    {% if cfg.mail_fehler %}<div class="flash error">Der letzte Versand hat nicht geklappt. Neuer Versuch{% if cfg.mail_versuch %} ab {{ cfg.mail_versuch[11:16] }} Uhr{% endif %}.</div>{% endif %}
     <p class="help">Letzter Lauf: {{ cfg.mail_status or 'noch keiner' }}</p>
     <div class="formactions"><button class="btn" name="aktion" value="jetzt" {{ 'disabled' if not aktiv }}>Jetzt prüfen und senden</button></div>
   </form>

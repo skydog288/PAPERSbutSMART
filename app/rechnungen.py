@@ -295,8 +295,8 @@ def register(portal):
             for art, rs in st["gruppen"].items():
                 for r in rs:
                     w.writerow([art, P.fmt_date(r.get("datum")), P.fmt_date(r.get("bezahlt_am")),
-                                r.get("bezeichnung") or "", r.get("haendler") or "",
-                                ctx[1].get("personen", {}).get(r.get("person_id"), ""),
+                                P.csv_text(r.get("bezeichnung") or ""), P.csv_text(r.get("haendler") or ""),
+                                P.csv_text(ctx[1].get("personen", {}).get(r.get("person_id"), "")),
                                 P.fmt_money(_f(r.get("betrag"))), P.fmt_money(_f(r.get("erstattet"))),
                                 r.get("beruf_anteil") or "", P.fmt_money(_f(r.get("arbeitskosten"))),
                                 P.fmt_money(r["_absetzbar"]),

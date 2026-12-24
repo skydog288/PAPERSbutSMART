@@ -20,7 +20,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
  && useradd -r -u 1000 -m app \
- && mkdir -p /data && chown app:app /data
+ && mkdir -p /data /backup && chown app:app /data /backup
 
 COPY app/ /app/
 # Leserechte unabhängig davon setzen, wie die Dateien auf den Host kopiert wurden
@@ -29,6 +29,7 @@ RUN chmod -R a+rX /app
 # Läuft ohne Administratorrechte im Container
 USER app
 VOLUME ["/data"]
+# /backup: Ziel für das tägliche Backup – wird in docker-compose.yml eingebunden
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \

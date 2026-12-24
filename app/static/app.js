@@ -195,3 +195,14 @@ document.querySelectorAll(".modcard .switch input").forEach(function (cb) {
     if (e.key === "Escape") menus.forEach(function (m) { m.open = false; });
   });
 })();
+
+// Handy: breite Tabellen (Übersicht je Person, Notfallordner) als Karten zeigen – Überschriften aus dem Tabellenkopf
+(function () {
+  document.querySelectorAll(".nf table.table, table.bilanz-personen").forEach(function (t) {
+    var kopf = Array.prototype.map.call(t.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
+    t.querySelectorAll("tbody tr").forEach(function (tr) {
+      Array.prototype.forEach.call(tr.children, function (td, i) { if (kopf[i]) td.dataset.label = kopf[i]; });
+    });
+    t.classList.add("karten");
+  });
+})();

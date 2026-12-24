@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Papierkorb{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>🗑 Papierkorb <small class="count">{{ rows | length }}</small></h1></div>
+<p class="help">Gelöschte Einträge bleiben hier {{ tage }} Tage, mit Fotos, verknüpften Dokumenten und allem, was dazugehört. Danach entfernt das Portal sie endgültig. Private Einträge siehst nur du selbst.</p>
+<div class="card flush">
+<table class="table karten">
+  <thead><tr><th>Eintrag</th><th>Bereich</th><th>Gelöscht</th><th>Bleibt bis</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set e = ENTITIES[r.entity] %}
+  <tr>
+    <td>{{ r.titel }}{% if r.sichtbarkeit == PRIVAT %} 🔒{% endif %}</td>
+    <td data-label="Bereich">{{ e.icon }} {{ e.singular }}{% if r.daten.kinder %} <small class="muted-text">+ {{ r.daten.kinder | length }} dazugehörige</small>{% endif %}{% if r.daten.bilder %} <small class="muted-text">· 📷 {{ r.daten.bilder | length }}</small>{% endif %}</td>
+    <td data-label="Gelöscht">{{ r.geloescht[:10] | date }} von {{ r.username }}</td>
+    <td data-label="Bleibt bis">{{ r.bis | date }}</td>
+    <td data-label="Aktion" class="knopfzelle">
+      <form method="post" action="{{ url_for('papierkorb_aktion', pid=r.id, aktion='wiederherstellen') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small primary">↩ Wiederherstellen</button></form>
+      <form method="post" action="{{ url_for('papierkorb_aktion', pid=r.id, aktion='endgueltig') }}" data-confirm="„{{ r.titel }}“ endgültig löschen? Das lässt sich nicht rückgängig machen.">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost danger">Endgültig löschen</button></form>
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="empty">Der Papierkorb ist leer.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

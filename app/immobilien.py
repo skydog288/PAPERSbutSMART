@@ -954,8 +954,7 @@ def register(portal):
             P.audit("Mieteingang zurückgesetzt", "mietverhaeltnisse", mid, text)
             flash(f"Mieteingang {text} zurückgesetzt.", "ok")
         nxt = request.form.get("next", "")
-        return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//")
-                        else url_for("immobilien_mieteingaenge", jahr=monat.year))
+        return redirect(P.intern(nxt) or url_for("immobilien_mieteingaenge", jahr=monat.year))
 
     @app.route("/immobilien/mietvertrag/<int:mid>/erhoehung", methods=["POST"])
     @P.login_required("editor")
@@ -1006,7 +1005,7 @@ def register(portal):
             out.write("﻿")
             w = csv.writer(out, delimiter=";")
             geld = lambda v: f"{v:.2f}".replace(".", ",")  # noqa: E731
-            w.writerow([f"Jahresübersicht {jahr}", ctx[1]["immobilien"][oid]])
+            w.writerow([f"Jahresübersicht {jahr}", P.csv_text(ctx[1]["immobilien"][oid])])
             w.writerow([])
             w.writerow(["Einnahmen", "", ""])
             w.writerow(["", "Mieteinnahmen (Kaltmiete)", geld(j["kalt"])])

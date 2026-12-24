@@ -1,0 +1,28 @@
+{# Beitragsverlauf auf der Detailseite eines Vertrags #}
+{% set b = extra.beitraege %}
+<details class="card klappkarte" id="beitraege" {{ 'open' if b.zeilen }}>
+  <summary><h2>📈 Beitragsverlauf <small class="count">{{ b.zeilen | length }}</small></h2>{% if not b.zeilen %}<span class="muted-text">füllt sich von selbst, sobald sich der Beitrag ändert</span>{% endif %}</summary>
+  {% if b.gesamt %}<p>Seit {{ b.gesamt.seit | date }}: <strong>{{ '+' if b.gesamt.diff > 0 }}{{ b.gesamt.diff | money or '0,00 €' }} pro Monat</strong> ({{ '%+.1f' | format(b.gesamt.prozent) | replace('.', ',') }} %)</p>{% endif %}
+  {% if b.zeilen %}
+  <table class="table karten">
+    <thead><tr><th>Gültig ab</th><th class="num">Beitrag</th><th class="num">pro Monat</th><th class="num">Änderung</th><th></th></tr></thead>
+    <tbody>{% for z in b.zeilen %}
+      <tr><td>{{ z.gueltig_ab | date if z.gueltig_ab else 'aktuell' }}</td>
+        <td class="num" data-label="Beitrag">{{ z.beitrag | money or '0,00 €' }} {{ z.zahlweise }}</td>
+        <td class="num" data-label="pro Monat">{{ z.monat | money or '–' }}</td>
+        <td class="num" data-label="Änderung">{% if z.diff is not none %}{{ '+' if z.diff > 0 }}{{ z.diff | money or '0,00 €' }}{% if z.prozent is not none %} <small class="muted-text">({{ '%+.1f' | format(z.prozent) | replace('.', ',') }} %)</small>{% endif %}{% else %}–{% endif %}</td>
+        <td>{% if can_edit and z.id %}<form method="post" action="{{ url_for('beitrag_nachtragen', vid=row.id) }}" data-confirm="Diesen Eintrag aus dem Verlauf entfernen? Der Beitrag des Vertrags bleibt.">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="linkbtn" name="loeschen" value="{{ z.id }}">✕ entfernen</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if can_edit %}
+  <form class="filterbar" method="post" action="{{ url_for('beitrag_nachtragen', vid=row.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="mini">Früherer Beitrag, gültig ab <input type="date" name="ab" required></label>
+    <label class="mini">Beitrag (€) <input name="beitrag" inputmode="decimal" required placeholder="z. B. 12,50"></label>
+    <label class="mini">Zahlweise <select name="zahlweise">{% for z in ZAHLWEISEN %}<option {{ 'selected' if z == (row.zahlweise or 'monatlich') }}>{{ z }}</option>{% endfor %}</select></label>
+    <button class="btn">Nachtragen</button>
+  </form>
+  {% endif %}
+</details>

@@ -50,7 +50,8 @@ RESET_MINUTEN = 60
 
 DEFAULTS = dict(mail_server="", mail_port="587", mail_sicherheit="starttls", mail_benutzer="", mail_passwort="",
                 mail_absender="", mail_absender_name="", mail_tls_pruefen="1", portal_url="", mail_uhrzeit="07:00",
-                mail_werktags="1", mail_reset="1", mail_letzter_lauf="", mail_status="")
+                mail_werktags="1", mail_reset="1", mail_letzter_lauf="", mail_status="",
+                mail_fehler="", mail_versuch="")
 
 
 # ---------------------------------------------------------------------------- Einstellungen
@@ -300,6 +301,11 @@ def lauf(ausloeser="Zeitplan"):
               + (f" – Fehler: {'; '.join(fehler)}" if fehler else ""))
     db = sqlite3.connect(P.DB_PATH, timeout=15)
     _set(db, "mail_status", status[:2000])
+    # Fehler merken: Hinweis auf der Startseite und neuer Versuch in einer Stunde. Was schon verschickt ist, kommt
+    # dabei nicht doppelt.
+    _set(db, "mail_fehler", "; ".join(fehler)[:300])
+    _set(db, "mail_versuch", (dt.datetime.now() + dt.timedelta(hours=1)).isoformat(timespec="seconds")
+         if fehler else "")
     # alte Einträge aufräumen (länger als ein Jahr her)
     db.execute("DELETE FROM mail_versand WHERE gesendet < ?",
                ((dt.date.today() - dt.timedelta(days=400)).isoformat(),))
@@ -320,9 +326,13 @@ def _faellig_pruefen():
             return False
         if cfg["mail_werktags"] == "1" and jetzt.weekday() >= 5:
             return False
+        if cfg["mail_versuch"] > jetzt.isoformat():
+            return False
         heute = jetzt.date().isoformat()
         db.execute("INSERT OR IGNORE INTO portal_settings (key, value) VALUES ('mail_letzter_lauf', '')")
-        # nur einmal pro Tag – auch wenn mehrere Prozesse gleichzeitig prüfen
+        # nur einmal pro Tag (nach einem Fehler erneut) – auch wenn mehrere Prozesse gleichzeitig prüfen
+        if cfg["mail_versuch"]:
+            db.execute("UPDATE portal_settings SET value='' WHERE key IN ('mail_letzter_lauf', 'mail_versuch')")
         if db.execute("UPDATE portal_settings SET value=? WHERE key='mail_letzter_lauf' AND value<>?",
                       (heute, heute)).rowcount != 1:
             db.commit()
@@ -342,6 +352,10 @@ def start_planer():
                 _faellig_pruefen()
             except Exception as e:
                 print(f"[Mail] Fehler beim täglichen Versand: {e}", flush=True)
+            try:
+                P.wartung.planer()
+            except Exception as e:
+                print(f"[Backup] Fehler: {e}", flush=True)
             time.sleep(60)
     threading.Thread(target=schleife, name="mail-planer", daemon=True).start()
 

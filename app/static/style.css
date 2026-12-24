@@ -599,7 +599,7 @@ details.klappkarte:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .filterbar input[type=search] { flex: 1 1 240px; }
 
 /* Handy: Tabellen werden zu Karten – jede Zeile ein Kasten, jede Angabe mit Überschrift */
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .table.karten thead { display: none; }
   .table.karten, .table.karten tbody, .table.karten tfoot { display: block; }
   .table.karten tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
@@ -621,3 +621,17 @@ details.klappkarte:not([open]) { padding-top: 14px; padding-bottom: 14px; }
   .tiles.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .card.login h1 { text-transform: none; letter-spacing: .04em; }  /* Name so zeigen, wie er geschrieben wird (PAPERSbutSMART) */
+
+/* Handy: Knöpfe unter Formularen umbrechen, übrige breite Tabellen im Kasten seitlich wischen statt die Seite zu dehnen */
+.formactions { flex-wrap: wrap; }
+@media screen and (max-width: 860px) {
+  .card:has(> table.table:not(.karten)), .rechte { overflow-x: auto; }
+}
+
+/* Papierkorb und Kündigungsschreiben */
+.knopfzelle form { display: inline-block; margin: 0 6px 6px 0; }
+.kuendigung .pre { white-space: pre-line; }
+.kuendigung .anschrift { margin: 28px 0; }
+.kuendigung .unterschrift { margin-top: 56px; }
+.kuendigung .num { text-align: right; }
+@media print { .kuendigung { padding: 8mm 12mm !important; font-size: 11pt; line-height: 1.5; } }

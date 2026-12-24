@@ -2,6 +2,38 @@
 {% block title %}Backup{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>💾 Backup</h1></div>
+<section class="card">
+  <h2>🕒 Automatisches Backup</h2>
+  {% if acfg.backup_fehler %}<div class="flash error">{{ acfg.backup_fehler }} Das Portal versucht es jede Stunde neu.</div>{% endif %}
+  {% if not auto_eigener %}<div class="flash error">Für Backups ist kein eigener Speicher eingebunden. Sie liegen im selben Datenspeicher wie das Portal und gehen mit ihm verloren. Abhilfe: die aktuelle <code>docker-compose.yml</code> verwenden und in der Datei <code>.env</code> <code>BACKUP_ZIEL</code> eintragen (siehe README, „Backup“).</div>
+  {% elif auto_gleich %}<div class="flash info">Die Backups liegen auf demselben Laufwerk wie die Daten. Das hilft bei Fehlern, aber nicht, wenn die Festplatte ausfällt. Besser: in der Datei <code>.env</code> unter <code>BACKUP_ZIEL</code> einen Ordner auf einem anderen Laufwerk eintragen.</div>{% endif %}
+  <p>{% if acfg.backup_auto == '1' %}Jeden Tag ab {{ acfg.backup_uhrzeit }} Uhr legt das Portal ein Komplett-Backup an und prüft es.{% else %}Das automatische Backup ist <strong>ausgeschaltet</strong>.{% endif %}
+    Letztes Backup: <strong>{{ (acfg.backup_letzter[:10] | date ~ ' um ' ~ acfg.backup_letzter[11:16] ~ ' Uhr') if acfg.backup_letzter else 'noch keins' }}</strong></p>
+  <form class="filterbar" method="post" action="{{ url_for('backup_automatik') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="check inline"><input type="checkbox" name="auto" value="1" {{ 'checked' if acfg.backup_auto == '1' }}> täglich sichern</label>
+    <label class="mini">ab <input type="time" name="uhrzeit" value="{{ acfg.backup_uhrzeit }}" required></label>
+    <label class="mini">Behalten <select name="behalten">{% for n in auto_optionen %}<option value="{{ n }}" {{ 'selected' if n | string == acfg.backup_behalten }}>die letzten {{ n }}</option>{% endfor %}</select></label>
+    <button class="btn">Speichern</button>
+    <button class="btn primary" name="aktion" value="jetzt">Jetzt sichern</button>
+  </form>
+  <p class="help">Zusätzlich bleibt der erste Stand jedes Monats {{ auto_monate }} Monate lang erhalten. Die Dateien enthalten den Schlüssel und alle privaten Einträge – der Ordner sollte nur für dich zugänglich sein.</p>
+  {% if auto %}
+  <details {{ 'open' if auto | length <= 5 }}><summary>{{ auto | length }} Backup{{ 's' if auto | length != 1 }} vorhanden</summary>
+  <table class="table small">
+    <thead><tr><th>Stand vom</th><th class="num">Größe</th><th></th></tr></thead>
+    <tbody>{% for s in auto %}<tr><td>{{ s.zeit }}</td><td class="num">{{ '%.1f' | format([s.mb, 0.1] | max) | replace('.', ',') }} MB</td><td><a href="{{ url_for('backup_auto_datei', datei=s.datei) }}">⬇ herunterladen</a></td></tr>{% endfor %}</tbody>
+  </table></details>
+  <details><summary>♻ Eines davon wieder einspielen</summary>
+  <form class="form" method="post" action="{{ url_for('backup_wiederherstellen') }}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <p class="flash error">Dabei werden <strong>alle jetzigen Daten ersetzt</strong>. Den jetzigen Stand sichert das Portal vorher.</p>
+    <label><span>Stand vom</span><select name="auto">{% for s in auto %}<option value="{{ s.datei }}">{{ s.zeit }}</option>{% endfor %}</select></label>
+    <label><span>Zur Sicherheit <strong>WIEDERHERSTELLEN</strong> eintippen</span><input type="text" name="bestaetigung" required></label>
+    <div class="formactions"><button class="btn danger">Backup einspielen</button></div>
+  </form></details>
+  {% endif %}
+</section>
 <div class="grid2">
   <div class="card">
     <h2>Komplett-Backup (empfohlen)</h2>
@@ -47,14 +79,14 @@
     <div class="formactions"><button class="btn danger">Backup einspielen</button></div>
   </form>
   <div class="card">
-    <h2>Automatische Sicherungen</h2>
+    <h2>Automatische Sicherungen vor dem Einspielen</h2>
     <p>Vor jedem Wiederherstellen legt das Portal hier den bisherigen Stand ab (die letzten {{ behalten }}).
       Wer sich vertan hat, lädt die passende Datei herunter und spielt sie links wieder ein.</p>
     {% if sicherungen %}
     <table class="table small">
       <thead><tr><th>Stand vom</th><th class="num">Größe</th><th></th></tr></thead>
       <tbody>{% for s in sicherungen %}
-        <tr><td>{{ s.zeit }}</td><td class="num">{{ '%.1f' | format(s.mb) }} MB</td>
+        <tr><td>{{ s.zeit }}</td><td class="num">{{ '%.1f' | format([s.mb, 0.1] | max) | replace('.', ',') }} MB</td>
           <td><a href="{{ url_for('backup_sicherung', datei=s.datei) }}">⬇ herunterladen</a></td></tr>
       {% endfor %}</tbody>
     </table>

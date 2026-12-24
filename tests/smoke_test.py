@@ -15,7 +15,8 @@ import sys
 import tempfile
 
 DATA = tempfile.mkdtemp(prefix="haushalt-test-")
-os.environ.update(DATA_DIR=DATA, ADMIN_USER="admin", ADMIN_PASSWORD="admin12345", MAIL_PLANER="0")
+os.environ.update(DATA_DIR=DATA, ADMIN_USER="admin", ADMIN_PASSWORD="admin12345", MAIL_PLANER="0",
+                  BACKUP_DIR=os.path.join(DATA, "extern"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 
 import app as portal  # noqa: E402
@@ -1012,6 +1013,362 @@ check(c.get("/backup/sicherung/..%2Fhaushalt.db").status_code == 404, "Sicherung
 check(p.post("/backup/wiederherstellen", data={"csrf": "x"}).status_code in (400, 403), "Nur Admins dürfen einspielen")
 check("Content-Security-Policy" in c.get("/").headers, "Sicherheits-Header gesetzt")
 check(portal.app.test_client().get("/e/vertraege").status_code == 302, "Ohne Login → Anmeldeseite")
+
+print("Korrekturen aus 1.12.1")
+post(c, T, "/module", {f"m_{m}": "1" for m in portal.INSTALLED_MODULES})  # wieder alle Module einschalten
+if "partnerin2" not in {r[0] for r in db().execute("SELECT username FROM users")}:
+    post(c, T, "/benutzer", dict(username="partnerin2", password="partner12345",
+                                 **{f"r_{m}": "bearbeiten" for m in portal.MODULES}))
+p2, T2 = login("partnerin2", "partner12345")
+
+
+def nr(antwort):
+    return int(antwort.headers["Location"].rstrip("/").split("/")[-1])
+
+
+def vertrag(**kw):
+    return {**dict(bezeichnung="Test", kategorie="Sonstiges", status="aktiv", sichtbarkeit="gemeinsam",
+                   zahlweise="monatlich"), **kw}
+
+
+# „nur für mich“: Protokoll, Vorschläge, Import und Regeln
+g1 = vertrag(bezeichnung="Geheimgeschenk", anbieter="Juwelier Geheim", sichtbarkeit=portal.PRIVAT, beitrag="99")
+gid = nr(post(p2, T2, "/e/vertraege/neu", g1))
+post(p2, T2, f"/e/vertraege/{gid}/bearbeiten", {**g1, "beitrag": "4711"})
+_s = c.get("/protokoll").get_data(as_text=True)
+check("Geheimgeschenk" not in _s and "4711.00" not in _s and portal.AUDIT_PRIVAT in _s,
+      "Protokoll: private Einträge anderer ohne Namen und Werte")
+check("Geheimgeschenk" not in c.get("/protokoll?q=4711.00").get_data(as_text=True)
+      and "Keine Einträge" in c.get("/protokoll?q=Geheimgeschenk").get_data(as_text=True),
+      "Protokoll: auch über die Suche nicht zu finden")
+check("Juwelier Geheim" not in c.get("/e/vertraege/neu").get_data(as_text=True)
+      and "Juwelier Geheim" in p2.get("/e/vertraege/neu").get_data(as_text=True),
+      "Vorschläge beim Tippen: nur aus sichtbaren Einträgen")
+post(p2, T2, f"/e/vertraege/{gid}/loeschen", {})
+_s = c.get("/protokoll").get_data(as_text=True)
+check("Geheimgeschenk" not in _s and "4711.00" not in _s, "Protokoll: auch nach dem Löschen nichts lesbar")
+pk = nr(post(p2, T2, "/e/konten/neu", dict(bezeichnung="Partnerkonto", kontoart="Girokonto", status="aktiv",
+                                           sichtbarkeit=portal.PRIVAT)))
+_csv = f"Datum;Empfänger;Verwendungszweck;Betrag\n{HEUTE:%d.%m.%Y};Juwelier Privat;Ring;-500,00\n".encode()
+p2.post("/haushaltsbuch/import", data=dict(csrf=T2, konto_id=str(pk), sichtbarkeit=portal.PRIVAT,
+                                           datei=(io.BytesIO(_csv), "geheim.csv")), content_type="multipart/form-data")
+_s = p2.get("/haushaltsbuch/sortieren").get_data(as_text=True)
+_m = re.search(r'name="ids_([^"]+)" value="([^"]+)"', _s)
+post(p2, T2, "/haushaltsbuch/sortieren", {f"kat_{_m.group(1)}": portal.haushaltsbuch.AUSGABE_KAT[0],
+                                          f"ids_{_m.group(1)}": _m.group(2), f"such_{_m.group(1)}": "Juwelier Privat",
+                                          f"regel_{_m.group(1)}": "1"})
+check("Juwelier Privat" in p2.get("/e/hb_regeln").get_data(as_text=True)
+      and "Juwelier Privat" not in c.get("/e/hb_regeln").get_data(as_text=True), "Regel aus privatem Umsatz ist privat")
+check("geheim.csv" in p2.get("/haushaltsbuch/import").get_data(as_text=True)
+      and "geheim.csv" not in c.get("/haushaltsbuch/import").get_data(as_text=True), "Privater Import ist privat")
+check("Partnerkonto" not in c.get("/protokoll").get_data(as_text=True), "Import: privates Konto nicht im Protokoll")
+_iid = db().execute("SELECT id FROM hb_importe WHERE datei='geheim.csv'").fetchone()[0]
+check(post(c, T, f"/haushaltsbuch/import/{_iid}/loeschen", {}).status_code == 404, "Fremden privaten Import nicht löschbar")
+# Update: vorhandene Regeln und Importe ohne Angabe
+_d = db()
+_d.execute("UPDATE hb_importe SET sichtbarkeit=NULL")
+_d.execute("UPDATE hb_regeln SET sichtbarkeit=NULL")
+_d.commit()
+portal.init_db()
+check(db().execute("SELECT sichtbarkeit FROM hb_importe WHERE id=?", (_iid,)).fetchone()[0] == portal.PRIVAT
+      and db().execute("SELECT sichtbarkeit FROM hb_regeln WHERE suchbegriff='Juwelier Privat'").fetchone()[0]
+      == portal.PRIVAT and not db().execute("SELECT 1 FROM hb_regeln WHERE sichtbarkeit IS NULL").fetchone(),
+      "Update: Alte Importe und Regeln aus privaten Umsätzen werden privat")
+
+# Zuordnung zum privaten Konto des anderen bleibt erhalten
+sid = nr(post(p2, T2, "/e/vertraege/neu", vertrag(bezeichnung="Strom geteilt", konto_id=str(pk), beitrag="50")))
+_s = c.get(f"/e/vertraege/{sid}/bearbeiten").get_data(as_text=True)
+_sel = re.search(r'<select name="konto_id".*?</select>', _s, re.S).group(0)
+_wahl = re.search(r'<option value="(\d*)" selected>([^<]*)', _sel)
+check(_wahl and _wahl.group(1) == str(pk) and "privater Eintrag" in _wahl.group(2) and "Partnerkonto" not in _s,
+      "Formular: private Zuordnung sichtbar, aber ohne Namen")
+post(c, T, f"/e/vertraege/{sid}/bearbeiten", vertrag(bezeichnung="Strom geteilt", konto_id=_wahl.group(1), beitrag="51"))
+_r = db().execute("SELECT konto_id, beitrag FROM vertraege WHERE id=?", (sid,)).fetchone()
+check(tuple(_r) == (pk, "51.00"), "Speichern behält die private Zuordnung")
+check(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="Raten", konto_id=str(pk))).status_code == 200,
+      "Fremdes privates Konto nicht neu zuordenbar")
+
+# Kosten: nur laufende Verträge
+_alt = dict(status="aktiv", beitrag="100", zahlweise="monatlich", beginn="2020-01-01", laufzeit_monate=12,
+            verlaengerung_monate=0)
+check(portal.monatlich(_alt) == 0, "Abgelaufener Vertrag zählt nicht mehr")
+check(portal.monatlich({**_alt, "verlaengerung_monate": 12}) == 100, "… mit Verlängerung schon")
+check(portal.monatlich({**_alt, "beginn": portal.add_months(HEUTE, 2).isoformat()}) == 0, "Künftiger Vertrag zählt noch nicht")
+check(portal.monatlich({**_alt, "beginn": HEUTE.isoformat()}) == 100, "Vertrag ab heute zählt")
+
+# Monatsende bleibt Monatsende
+_heute = portal.TODAY
+tid = nr(post(c, T, "/e/termine/neu", dict(titel="Monatsletzter", datum="2027-01-31", wiederholung_monate="1",
+                                           status="offen", sichtbarkeit="gemeinsam")))
+_tage = []
+for tag in (dt.date(2027, 1, 31), dt.date(2027, 2, 28), dt.date(2027, 3, 31)):
+    portal.TODAY = lambda tag=tag: tag
+    post(c, T, f"/e/termine/{tid}/erledigt", {})
+    _tage.append(db().execute("SELECT datum FROM termine WHERE id=?", (tid,)).fetchone()[0])
+check(_tage == ["2027-02-28", "2027-03-31", "2027-04-30"], f"Monatlicher Termin am 31. verrutscht nicht ({_tage})")
+portal.TODAY = lambda: dt.date(2027, 6, 15)
+_c = portal.contract_dates(dict(status="aktiv", beginn="2027-01-31", laufzeit_monate=1, verlaengerung_monate=1,
+                                kuendigungsfrist_monate=0))
+check(_c["ende"] == dt.date(2027, 6, 29), f"Vertrag vom 31.: Laufzeitende verrutscht nicht ({_c['ende']})")
+portal.TODAY = _heute
+
+# Sicherheit
+_ziele = {"/e/vertraege": "/e/vertraege", "/kalender?tage=30": "/kalender?tage=30", "//evil.test": "",
+          "/\\evil.test": "", "/\t/evil.test": "", "https://evil.test": "", "": "", None: ""}
+check(all(portal.intern(a) == b for a, b in _ziele.items()), "Weiterleitung nur auf Seiten im Portal")
+portal.FAILED.clear()
+_c1 = portal.app.test_client()
+_t = re.search(r'name="csrf" value="([^"]+)"', _c1.get("/login").get_data(as_text=True)).group(1)
+_r = _c1.post("/login?next=/%09/evil.test", data=dict(username="partnerin2", password="partner12345", csrf=_t))
+check(_r.status_code == 302 and "evil" not in _r.headers["Location"], "Login leitet nicht auf fremde Seiten")
+_d = db()
+_d.execute("UPDATE users SET totp_enabled=1, totp_secret=? WHERE username='partnerin2'",
+           (portal.encrypt("JBSWY3DPEHPK3PXP"),))
+_d.commit()
+_versuche, _gesperrt = 0, False
+while _versuche < 40 and not _gesperrt:
+    _c1 = portal.app.test_client()
+    _t = re.search(r'name="csrf" value="([^"]+)"', _c1.get("/login").get_data(as_text=True)).group(1)
+    if _c1.post("/login", data=dict(username="partnerin2", password="partner12345", csrf=_t)).status_code == 429:
+        _gesperrt = True
+        break
+    _t = re.search(r'name="csrf" value="([^"]+)"', _c1.get("/login/2fa").get_data(as_text=True)).group(1)
+    for _ in range(3):
+        _versuche += 1
+        _gesperrt = _c1.post("/login/2fa", data=dict(code="abc", csrf=_t)).status_code == 429 or _gesperrt
+check(_gesperrt and _versuche <= 10, f"2FA: Sperre greift trotz neuer Passworteingabe (nach {_versuche} Versuchen)")
+portal.FAILED.clear()
+_c1 = portal.app.test_client()
+_t = re.search(r'name="csrf" value="([^"]+)"', _c1.get("/login").get_data(as_text=True)).group(1)
+_c1.post("/login", data=dict(username="partnerin2", password="partner12345", csrf=_t))
+_t = re.search(r'name="csrf" value="([^"]+)"', _c1.get("/login/2fa").get_data(as_text=True)).group(1)
+_code = portal._hotp("JBSWY3DPEHPK3PXP", int(portal.time.time() // 30))
+check(_c1.post("/login/2fa", data=dict(code=_code, csrf=_t)).status_code == 302
+      and _c1.get("/").status_code == 200 and not portal.FAILED, "2FA: richtiger Code meldet weiter an")
+_f = {"=1+1": "'=1+1", "@x": "'@x", "-2+3+cmd|' /C calc'!A0": "'-2+3+cmd|' /C calc'!A0", "+49 0": "+49 0",
+      "-5,00": "-5,00", "Strom": "Strom"}
+check(all(portal.csv_text(a) == b for a, b in _f.items()), "CSV: Formeln entschärft, Telefonnummern unverändert")
+nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="=1+1")))
+_s = c.get("/export/vertraege.csv").get_data(as_text=True)
+check(";'=1+1;" in _s and ";=1+1;" not in _s, "CSV-Export: keine Formel aus Texten")
+c.post("/import/vertraege", data=dict(csrf=T, datei=(io.BytesIO("Bezeichnung\n'=2+2\n".encode()), "v.csv")),
+       content_type="multipart/form-data")
+check(db().execute("SELECT 1 FROM vertraege WHERE bezeichnung='=2+2'").fetchone() is not None,
+      "CSV-Import: Schutzzeichen wieder entfernt")
+
+print("Neu in 1.13: Backup, Mail-Wiederholung, gleichzeitiges Bearbeiten")
+portal.FAILED.clear()
+_d = db()
+_d.execute("UPDATE users SET totp_enabled=0 WHERE username='partnerin2'")
+_d.commit()
+p2, T2 = login("partnerin2", "partner12345")
+wartung = portal.wartung
+
+
+def einst(**kw):
+    d = db()
+    for k, v in kw.items():
+        d.execute("INSERT OR REPLACE INTO portal_settings (key, value) VALUES (?, ?)", (k, v))
+    d.commit()
+
+
+def wert(k):
+    r = db().execute("SELECT value FROM portal_settings WHERE key=?", (k,)).fetchone()
+    return r[0] if r else ""
+
+
+einst(backup_uhrzeit="00:00")
+check(wartung.backup_faellig() and len(wartung.liste()) == 1, "Automatisches Backup läuft, wenn es fällig ist")
+check(not wartung.backup_faellig(), "… nur einmal am Tag")
+_name = wartung.liste()[0]["datei"]
+_r = c.get(f"/backup/auto/{_name}")
+_z = zipfile.ZipFile(io.BytesIO(_r.data))
+check({"haushalt.db", "encryption.key", "LIESMICH.txt"} <= set(_z.namelist()), "Automatisches Backup ist vollständig")
+check(p2.get(f"/backup/auto/{_name}").status_code == 403 and post(p2, T2, "/backup/automatik", {}).status_code == 403,
+      "Backups nur für Admins")
+check(c.get("/backup/auto/..%2Fhaushalt.db").status_code == 404, "Nur echte Backups abrufbar")
+check(post(c, T, "/backup/automatik", dict(aktion="jetzt")).status_code == 302 and _name[:15] in c.get(
+    "/backup").get_data(as_text=True), "„Jetzt sichern“ und Backup-Seite")
+_ext = os.environ["BACKUP_DIR"]
+for d in ([HEUTE - dt.timedelta(days=i) for i in range(1, 100)]):
+    open(os.path.join(_ext, f"auto_{d:%Y-%m-%d}_030000.zip"), "wb").close()
+wartung._aufraeumen(_ext, 14)
+_rest = [b["datei"] for b in wartung.liste()]
+_erste = {min(f"auto_{HEUTE - dt.timedelta(days=i):%Y-%m-%d}_030000.zip" for i in range(1, 100)
+              if f"{HEUTE - dt.timedelta(days=i):%Y-%m}" == mon) for mon in
+          {f"{HEUTE - dt.timedelta(days=i):%Y-%m}" for i in range(1, 100)}}
+check(14 <= len(_rest) <= 14 + 6 and _erste <= set(_rest), f"Aufräumen: letzte 14 und Monatsstände bleiben ({len(_rest)})")
+_alt_dir = os.environ["BACKUP_DIR"]
+os.environ["BACKUP_DIR"] = os.path.join(DATA, "haushalt.db", "geht-nicht")
+einst(backup_letzter="", backup_versuch="")
+check(wartung.backup_faellig() and wert("backup_fehler") and "Backup klappt gerade nicht" in c.get("/").get_data(
+    as_text=True), "Backup-Fehler steht beim Admin auf der Startseite")
+check("Backup klappt" not in p2.get("/").get_data(as_text=True), "… bei anderen nicht")
+check(not wartung.backup_faellig(), "… nächster Versuch erst nach einer Stunde")
+os.environ["BACKUP_DIR"] = _alt_dir
+einst(backup_versuch="2000-01-01T00:00:00")
+check(wartung.backup_faellig() and not wert("backup_fehler"), "… und dann klappt es wieder")
+_name = wartung.liste()[0]["datei"]
+
+einst(mail_server="127.0.0.1", mail_port="1", mail_absender="portal@example.com", mail_uhrzeit="00:00",
+      mail_werktags="0", mail_letzter_lauf="", mail_versuch="", mail_fehler="")
+_d = db()
+_d.execute("UPDATE users SET email='t@example.com', benachrichtigung=? WHERE username='admin'",
+           (json.dumps(dict(kategorien=["termine"], vorlauf=30)),))
+_d.commit()
+post(c, T, "/e/termine/neu", dict(titel="Mailtest", datum=HEUTE.isoformat(), status="offen", sichtbarkeit="gemeinsam"))
+
+
+def _kaputt(*_a, **_k):
+    raise OSError("Connection refused")
+
+
+_echt, mail_modul.senden = mail_modul.senden, _kaputt
+check(mail_modul._faellig_pruefen() and wert("mail_fehler"), "Mailserver nicht erreichbar: Fehler gemerkt")
+check("Erinnerungsmails kommen gerade nicht an" in c.get("/").get_data(as_text=True)
+      and "Connection" not in p2.get("/").get_data(as_text=True), "Mail-Fehler steht auf der Startseite")
+check(not mail_modul._faellig_pruefen(), "Mail: nicht sofort noch einmal")
+_gesendet = []
+mail_modul.senden = lambda cfg, an, *a, **k: _gesendet.append(an)
+einst(mail_versuch="2000-01-01T00:00:00")
+check(mail_modul._faellig_pruefen() and _gesendet.count("t@example.com") == 1 and not wert("mail_fehler"),
+      f"Mail: neuer Versuch am selben Tag klappt ({_gesendet})")
+einst(mail_versuch="2000-01-01T00:00:00")
+_anzahl = len(_gesendet)
+mail_modul._faellig_pruefen()
+check(len(_gesendet) == _anzahl, "Mail: nichts doppelt verschickt")
+mail_modul.senden = _echt
+
+
+def stand(client, url):
+    return re.search(r'name="stand" value="([^"]+)"', client.get(url).get_data(as_text=True)).group(1)
+
+
+gid = nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="Gleichzeitig", beitrag="50")))
+_u = f"/e/vertraege/{gid}/bearbeiten"
+_s1, _s2 = stand(c, _u), stand(p2, _u)
+post(c, T, _u, vertrag(bezeichnung="Gleichzeitig", beitrag="60", stand=_s1))
+_r = post(p2, T2, _u, vertrag(bezeichnung="Gleichzeitig", beitrag="50", notiz="x", stand=_s2))
+_s = _r.get_data(as_text=True)
+check(_r.status_code == 200 and "während du ihn bearbeitet hast" in _s and "60,00 €" in _s
+      and db().execute("SELECT beitrag FROM vertraege WHERE id=?", (gid,)).fetchone()[0] == "60.00",
+      "Gleichzeitig bearbeitet: Warnung statt Überschreiben")
+_s3 = re.search(r'name="stand" value="([^"]+)"', _s).group(1)
+check(post(p2, T2, _u, vertrag(bezeichnung="Gleichzeitig", beitrag="60", notiz="x", stand=_s3)).status_code == 302,
+      "… zweites Speichern geht")
+_s4 = stand(c, _u)
+post(p2, T2, _u, vertrag(bezeichnung="Gleichzeitig", beitrag="61", stand=stand(p2, _u)))
+_r = post(c, T, _u, vertrag(bezeichnung="", beitrag="62", stand=_s4)).get_data(as_text=True)
+check(re.search(r'name="stand" value="([^"]+)"', _r).group(1) == _s4, "… auch nach einem Eingabefehler dazwischen")
+
+print("Neu in 1.13: Beitragsverlauf, Kündigungsschreiben, Papierkorb, App-Symbol")
+vid = nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="Verlauf", beitrag="40", beginn="2024-01-01",
+                                               laufzeit_monate="12", verlaengerung_monate="12",
+                                               kuendigungsfrist_monate="1", vertragsnummer="V-77", person_id="1")))
+_u = f"/e/vertraege/{vid}/bearbeiten"
+_basis = dict(bezeichnung="Verlauf", beginn="2024-01-01", laufzeit_monate="12", verlaengerung_monate="12",
+              kuendigungsfrist_monate="1", vertragsnummer="V-77", person_id="1")
+
+
+def verlauf():
+    return [tuple(r) for r in db().execute("SELECT gueltig_ab, beitrag FROM beitragsverlauf WHERE vertrag_id=? "
+                                           "ORDER BY gueltig_ab", (vid,))]
+
+
+post(c, T, _u, vertrag(**_basis, beitrag="40", notiz="nur Notiz"))
+check(verlauf() == [], "Beitragsverlauf: ohne Änderung kein Eintrag")
+post(c, T, _u, vertrag(**_basis, beitrag="500"))
+post(c, T, _u, vertrag(**_basis, beitrag="50"))
+check(verlauf() == [("2024-01-01", "40.00"), (HEUTE.isoformat(), "50.00")], f"Beitrag geändert: alt und neu ({verlauf()})")
+_s = c.get(f"/e/vertraege/{vid}").get_data(as_text=True)
+check("+10,00 € pro Monat" in _s and "+25,0 %" in _s, "Verlauf zeigt die Erhöhung")
+post(c, T, f"/vertrag/{vid}/beitrag", dict(ab="2025-01-01", beitrag="540", zahlweise="jährlich"))
+_s = c.get(f"/e/vertraege/{vid}").get_data(as_text=True)
+check(len(verlauf()) == 3 and "45,00 €" in _s, "Früheren Beitrag nachtragen, auf den Monat umgerechnet")
+post(c, T, f"/vertrag/{vid}/beitrag", dict(ab=(HEUTE + dt.timedelta(days=5)).isoformat(), beitrag="9", zahlweise="monatlich"))
+check(len(verlauf()) == 3, "Beitrag in der Zukunft abgelehnt")
+post(c, T, _u, vertrag(**_basis, beitrag="45"))
+post(c, T, _u, vertrag(**_basis, beitrag="50"))
+
+_u = f"/vertrag/{vid}/kuendigung"
+_ende = portal.fmt_date(portal.contract_dates(dict(db().execute("SELECT * FROM vertraege WHERE id=?",
+                                                               (vid,)).fetchone()))["ende"])
+_s = c.get(_u).get_data(as_text=True)
+check(f"fristgerecht zum {_ende}" in _s and "V-77" in _s, "Kündigungsschreiben mit Datum und Vertragsnummer")
+_brief = dict(name="Max Mustermann", absender="Musterstraße 1\n12345 Musterstadt", empfaenger="Muster AG",
+              empfaenger_adresse="Beispielweg 2\n12345 Musterstadt", datum=HEUTE.isoformat(), zum="2027-12-31", merken="1")
+_s = post(c, T, _u, {**_brief, "art": "sonder", "grund": "Beitragserhöhung <b>"}).get_data(as_text=True)
+check("außerordentlich zum 31.12.2027" in _s and "Beitragserhöhung &lt;b&gt;" in _s, "Außerordentliche Kündigung mit Grund")
+check(db().execute("SELECT anbieter_adresse FROM vertraege WHERE id=?", (vid,)).fetchone()[0].startswith("Beispielweg")
+      and db().execute("SELECT adresse FROM personen WHERE id=1").fetchone()[0].startswith("Musterstraße"),
+      "Adressen werden gemerkt")
+post(c, T, _u, {**_brief, "art": "frist", "aktion": "eintragen"})
+check(tuple(db().execute("SELECT status, gekuendigt_zum FROM vertraege WHERE id=?", (vid,)).fetchone())
+      == ("gekündigt", "2027-12-31"), "Als gekündigt eintragen")
+_pv = nr(post(p2, T2, "/e/vertraege/neu", vertrag(bezeichnung="Privatvertrag", sichtbarkeit=portal.PRIVAT, beitrag="10")))
+check(c.get(f"/vertrag/{_pv}/kuendigung").status_code == 403
+      and post(c, T, f"/vertrag/{_pv}/beitrag", dict(ab="2025-01-01", beitrag="1", zahlweise="monatlich")).status_code
+      == 403, "Kündigung und Verlauf fremder privater Verträge gesperrt")
+
+# Papierkorb: Vertrag mit Verlauf und verknüpftem Termin; Fahrzeug mit Tankbuch und Foto
+tid = nr(post(c, T, "/e/termine/neu", dict(titel="Zum Vertrag", datum=HEUTE.isoformat(), status="offen",
+                                          sichtbarkeit="gemeinsam", vertrag_id=str(vid))))
+_vorher = dict(db().execute("SELECT * FROM vertraege WHERE id=?", (vid,)).fetchone())
+_v3 = verlauf()
+post(c, T, f"/e/vertraege/{vid}/loeschen", {})
+check(not db().execute("SELECT 1 FROM vertraege WHERE id=?", (vid,)).fetchone() and not verlauf()
+      and "Verlauf" in c.get("/papierkorb").get_data(as_text=True), "Gelöschter Vertrag liegt im Papierkorb")
+_pid = db().execute("SELECT MAX(id) FROM papierkorb").fetchone()[0]
+post(c, T, f"/papierkorb/{_pid}/wiederherstellen", {})
+check(dict(db().execute("SELECT * FROM vertraege WHERE id=?", (vid,)).fetchone()) == _vorher and verlauf() == _v3
+      and db().execute("SELECT vertrag_id FROM termine WHERE id=?", (tid,)).fetchone()[0] == vid
+      and not db().execute("SELECT 1 FROM papierkorb WHERE id=?", (_pid,)).fetchone(),
+      "Wiederhergestellt: Vertrag, Verlauf und Termin-Zuordnung")
+from PIL import Image as _Image  # noqa: E402
+fid = nr(post(c, T, "/e/fahrzeuge/neu", dict(bezeichnung="Korbauto", status="aktiv", sichtbarkeit="gemeinsam",
+                                            kennzeichen="AB-XY 9")))
+_kind, _spalte = portal.CASCADE["fahrzeuge"][0]
+_d = db()
+_d.execute(f"INSERT INTO {_kind} ({_spalte}, sichtbarkeit, created) VALUES (?, 'gemeinsam', 'x')", (fid,))
+_d.commit()
+_b = io.BytesIO()
+_Image.new("RGB", (40, 30), "navy").save(_b, "JPEG")
+c.post(f"/e/fahrzeuge/{fid}/bilder", data=dict(csrf=T, fotos=(io.BytesIO(_b.getvalue()), "a.jpg")),
+       content_type="multipart/form-data")
+_datei = db().execute("SELECT datei FROM bilder WHERE entity='fahrzeuge' AND entity_id=?", (fid,)).fetchone()[0]
+post(c, T, f"/e/fahrzeuge/{fid}/loeschen", {})
+_neu = nr(post(c, T, "/e/fahrzeuge/neu", dict(bezeichnung="Nachfolger", status="aktiv", sichtbarkeit="gemeinsam")))
+_pid = db().execute("SELECT MAX(id) FROM papierkorb").fetchone()[0]
+_ziel = nr(post(c, T, f"/papierkorb/{_pid}/wiederherstellen", {}))
+_bid = db().execute("SELECT id FROM bilder WHERE entity='fahrzeuge' AND entity_id=?", (_ziel,)).fetchone()[0]
+check(_neu == fid and _ziel != fid and db().execute("SELECT bezeichnung FROM fahrzeuge WHERE id=?", (_neu,)).fetchone()[0]
+      == "Nachfolger" and db().execute(f"SELECT COUNT(*) FROM {_kind} WHERE {_spalte}=?", (_ziel,)).fetchone()[0] == 1
+      and c.get(f"/bild/{_bid}/gross").status_code == 200, "Alte Nummer schon vergeben: Tankbuch und Foto ziehen mit um")
+post(p2, T2, f"/e/vertraege/{_pv}/loeschen", {})
+_pid = db().execute("SELECT MAX(id) FROM papierkorb").fetchone()[0]
+check("Privatvertrag" not in c.get("/papierkorb").get_data(as_text=True)
+      and post(c, T, f"/papierkorb/{_pid}/wiederherstellen", {}).status_code == 404
+      and "Privatvertrag" in p2.get("/papierkorb").get_data(as_text=True), "Papierkorb: Privates sieht nur der Besitzer")
+post(p2, T2, f"/papierkorb/{_pid}/endgueltig", {})
+check("Privatvertrag" not in c.get("/protokoll").get_data(as_text=True), "… und steht nicht im Protokoll")
+post(c, T, f"/e/fahrzeuge/{_ziel}/loeschen", {})
+check(os.path.exists(os.path.join(portal.BILD_DIR, _datei)), "Fotos bleiben, solange der Eintrag im Papierkorb liegt")
+_d = db()
+_d.execute("UPDATE papierkorb SET geloescht='2020-01-01T00:00:00' WHERE titel LIKE 'Korbauto%'")
+_d.commit()
+check(wartung.papierkorb_leeren() == 1 and not os.path.exists(os.path.join(portal.BILD_DIR, _datei))
+      and wartung.papierkorb_leeren() == 0, "Nach 30 Tagen endgültig weg, auch die Fotos")
+
+_m = portal.app.test_client().get("/manifest.webmanifest")
+_j = json.loads(_m.data)
+check(_j["display"] == "standalone" and all(c.get(i["src"]).status_code == 200 for i in _j["icons"])
+      and "apple-touch-icon" in c.get("/").get_data(as_text=True), "App-Symbol für den Home-Bildschirm")
+
+_r = post(c, T, "/backup/wiederherstellen", dict(auto=_name, bestaetigung="wiederherstellen"))
+c, T = login("admin", "admin12345")
+check(_r.headers["Location"].endswith("/login") and os.path.exists(os.path.join(_ext, _name))
+      and not db().execute("SELECT 1 FROM vertraege WHERE bezeichnung='Verlauf'").fetchone(),
+      "Automatisches Backup direkt eingespielt, Datei bleibt erhalten")
 
 print()
 if FEHLER:
