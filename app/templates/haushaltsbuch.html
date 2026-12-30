@@ -39,18 +39,18 @@
 <section class="card flush">
   <h2 class="pad">Ausgaben nach Kategorie</h2>
   {% if u.zeilen %}
-  <table class="table">
+  <table class="table hb-kat">
     <thead><tr><th>Kategorie</th><th class="num">{{ monat }}</th><th class="num">Vormonat</th><th class="num">Budget</th><th>Stand</th></tr></thead>
     <tbody>{% for z in u.zeilen %}
       <tr class="{{ z.ampel }}">
         <td><a href="{{ url_for('entity_list', entity='buchungen', kategorie=z.kat) }}">{{ z.kat }}</a></td>
         <td class="num nowrap">{{ z.ist | money or '–' }}</td>
-        <td class="num nowrap muted-text">{{ z.vor | money or '–' }}</td>
-        <td class="num nowrap">{{ z.budget | money if z.budget else '' }}</td>
+        <td class="num nowrap muted-text" data-label="Vormonat">{{ z.vor | money or '–' }}</td>
+        <td class="num nowrap" data-label="Budget">{{ z.budget | money if z.budget else '' }}</td>
         <td>{% if z.quote is not none %}<div class="bilanz-balken"><progress max="100" value="{{ [z.quote, 100] | min }}" class="{{ 'ueber' if z.quote > 100 else ('hoch' if z.quote >= 80) }}">{{ z.quote }} %</progress><span>{{ z.quote }} %</span></div>{% endif %}</td>
       </tr>{% endfor %}
     </tbody>
-    <tfoot><tr><td><strong>Zusammen</strong></td><td class="num nowrap"><strong>{{ u.akt.variabel | money }}</strong></td><td class="num nowrap muted-text">{{ u.vor.variabel | money or '–' }}</td><td class="num nowrap">{{ u.budget_summe | money if u.budget_summe else '' }}</td><td></td></tr></tfoot>
+    <tfoot><tr><td><strong>Zusammen</strong></td><td class="num nowrap"><strong>{{ u.akt.variabel | money }}</strong></td><td class="num nowrap muted-text" data-label="Vormonat">{{ u.vor.variabel | money or '–' }}</td><td class="num nowrap" data-label="Budget">{{ u.budget_summe | money if u.budget_summe else '' }}</td><td></td></tr></tfoot>
   </table>
   {% else %}
   <p class="muted-text pad pad-b">In diesem Monat noch keine variablen Ausgaben.</p>

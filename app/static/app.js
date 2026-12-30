@@ -206,3 +206,43 @@ document.querySelectorAll(".modcard .switch input").forEach(function (cb) {
     t.classList.add("karten");
   });
 })();
+
+// Verlauf (Liniendiagramm): Wert und Datum beim Zeigen, Antippen oder mit den Pfeiltasten
+document.querySelectorAll(".js-verlauf").forEach(function (box) {
+  var svg = box.querySelector("svg"), zeiger = svg.querySelector(".zeiger"), info = box.querySelector(".verlauf-info");
+  var punkte = Array.prototype.slice.call(svg.querySelectorAll(".punkt")), akt = -1;
+  function weg() {
+    if (akt >= 0) punkte[akt].classList.remove("aktiv");
+    akt = -1; info.hidden = true; zeiger.setAttribute("visibility", "hidden");
+  }
+  function zeige(i) {
+    if (akt >= 0) punkte[akt].classList.remove("aktiv");
+    akt = Math.max(0, Math.min(punkte.length - 1, i));
+    var p = punkte[akt], x = p.cx.baseVal.value, r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width;
+    p.classList.add("aktiv");
+    zeiger.setAttribute("x1", x); zeiger.setAttribute("x2", x); zeiger.setAttribute("visibility", "visible");
+    info.querySelector("strong").textContent = p.dataset.wert;
+    info.querySelector("span").textContent = p.dataset.datum;
+    info.hidden = false;
+    var halb = info.offsetWidth / 2;
+    info.style.left = Math.max(halb, Math.min(r.width - halb, x * k)) + "px";
+    info.style.top = (p.cy.baseVal.value * k > info.offsetHeight + 14 ? p.cy.baseVal.value * k - info.offsetHeight - 12
+                                                                       : p.cy.baseVal.value * k + 14) + "px";
+  }
+  function naechster(e) {
+    var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * svg.viewBox.baseVal.width, best = 0;
+    punkte.forEach(function (p, i) {
+      if (Math.abs(p.cx.baseVal.value - x) < Math.abs(punkte[best].cx.baseVal.value - x)) best = i;
+    });
+    zeige(best);
+  }
+  svg.addEventListener("pointermove", naechster);
+  svg.addEventListener("pointerdown", naechster);
+  svg.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") weg(); });
+  svg.addEventListener("focus", function () { if (akt < 0) zeige(punkte.length - 1); });
+  svg.addEventListener("blur", weg);
+  svg.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); zeige(akt + (e.key === "ArrowLeft" ? -1 : 1)); }
+    if (e.key === "Escape") weg();
+  });
+});

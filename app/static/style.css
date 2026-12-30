@@ -739,3 +739,57 @@ h2 small.muted-text { font-size: 13px; font-weight: 400; margin-left: 4px; }
 }
 @media print { .frist { break-inside: avoid; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Verlauf als Liniendiagramm (Tankbuch) */
+.tank-auswertung > summary { cursor: pointer; list-style-position: outside; margin-left: 18px; }
+.tank-auswertung > summary h2 { display: inline; }
+.tank-auswertung .grid2 { margin-top: 14px; gap: 20px 36px; }
+.tank-auswertung h3 { margin-top: 0; }
+.verlauf { margin: 0; min-width: 0; }
+.verlauf figcaption span { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.verlauf-bild { position: relative; max-width: 560px; margin: 8px 0 4px; }
+.verlauf svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; border-radius: 6px; }
+.verlauf svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.verlauf svg text { fill: var(--muted); font-size: 10px; }
+.verlauf .raster { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.verlauf .schnitt { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.verlauf .zeiger { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.verlauf .linie { fill: none; stroke: var(--balken); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.verlauf .punkt { fill: var(--balken); stroke: var(--panel); stroke-width: 1.5; }
+.verlauf .punkt.aktiv { fill: var(--text); }
+.verlauf-info { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; background: var(--panel); border: 1px solid var(--feld); border-radius: 8px; padding: 4px 10px; font-size: 13px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.verlauf-info strong { display: block; }
+.verlauf-info span { color: var(--muted); font-size: 12px; }
+
+/* Notfallordner: jährliche Prüfung */
+.nf-pruefung { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; }
+.nf-pruefung > div { flex: 1 1 320px; }
+.nf-pruefung p { margin: 0 0 4px; }
+.table.vers-liste td.sb, .table.vers-liste th:nth-child(6) { text-align: right; }
+
+@media screen and (max-width: 760px) {
+  .table.zeitraum th, .table.zeitraum td { padding: 8px 6px; font-size: 13px; }
+  .table.zeitraum th:first-child, .table.zeitraum td:first-child { padding-left: 0; }
+  .nf-pruefung form, .nf-pruefung .btn { width: 100%; }
+  /* Lückencheck: Ampel über der Versicherung statt daneben */
+  .table.check, .table.check tbody { display: block; }
+  .table.check tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .table.check tr:last-child { border-bottom: 0; }
+  .table.check td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  .table.check td + td { margin-top: 6px; }
+  .table.check td.col-fz { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  /* Ausgaben nach Kategorie: Name und Betrag, darunter der Balken in voller Breite, dann Budget und Vormonat */
+  .table.hb-kat, .table.hb-kat tbody, .table.hb-kat tfoot { display: block; }
+  .table.hb-kat thead { display: none; }
+  .table.hb-kat tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .table.hb-kat tfoot tr { border-bottom: 0; }
+  .table.hb-kat td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; font-size: 13px; }
+  .table.hb-kat td:nth-child(-n+2) { font-size: 15px; font-weight: 600; }
+  .table.hb-kat td:nth-child(3) { order: 3; text-align: right; }
+  .table.hb-kat td:nth-child(4) { order: 2; text-align: left; }
+  .table.hb-kat td:nth-child(5) { order: 1; grid-column: 1 / -1; }
+  .table.hb-kat td:nth-child(5):empty { display: none; }
+  .table.hb-kat td[data-label]:not(:empty)::before { content: attr(data-label) " "; color: var(--muted); }
+  .table.hb-kat .bilanz-balken { margin: 0; flex-wrap: nowrap; }
+}
+@media print { .tank-auswertung { break-inside: avoid; } }

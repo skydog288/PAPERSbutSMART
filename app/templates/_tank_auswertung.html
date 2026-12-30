@@ -1,0 +1,41 @@
+{# Tankbuch: Monate, Jahre und Verlauf je Fahrzeug. Die Werte rechnet kfz.list_auswertung() aus. #}
+{% macro zeitraum(titel, zeilen, a) %}
+<div>
+  <h3>{{ titel }}</h3>
+  <table class="table zeitraum">
+    <thead><tr><th>{{ titel[3:] }}</th><th class="num">Kosten</th><th class="num">Kilometer</th><th class="num">Getankt</th></tr></thead>
+    <tbody>{% for z in zeilen %}
+      <tr><td>{{ z.titel }}</td><td class="num nowrap">{{ z.kosten | money }}</td><td class="num nowrap">{{ z.km | km if z.km else '–' }}</td><td class="num nowrap">{{ z.menge | zahl(1) }} {{ a.einheit }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+{% for a in auswertung.autos %}
+<details class="card tank-auswertung" open>
+  <summary><h2>Auswertung{{ ' ' ~ a.name if auswertung.autos | length > 1 }}</h2></summary>
+  <div class="grid2">
+    {% for g in a.diagramme %}
+    <figure class="verlauf">
+      <figcaption><strong>{{ g.titel }}</strong> <span>{{ g.was }}</span></figcaption>
+      {% if g.d %}{% set d = g.d %}
+      <div class="verlauf-bild js-verlauf">
+        <svg viewBox="0 0 {{ d.breite }} 150" tabindex="0" role="img" aria-label="{{ g.titel }} vom {{ d.von }} bis {{ d.bis }}, zuletzt {{ d.punkte[-1].wert }}{{ ', ' ~ d.schnitt.text if d.schnitt }}">
+          {% for r in d.raster %}<line class="raster" x1="{{ d.links }}" x2="{{ d.rechts }}" y1="{{ r.y }}" y2="{{ r.y }}"/><text x="{{ d.links - 6 }}" y="{{ r.y + 3.5 }}" text-anchor="end">{{ r.text }}</text>{% endfor %}
+          {% if d.schnitt %}<line class="schnitt" x1="{{ d.links }}" x2="{{ d.rechts }}" y1="{{ d.schnitt.y }}" y2="{{ d.schnitt.y }}"/>{% endif %}
+          <line class="zeiger" y1="{{ d.oben }}" y2="{{ d.unten }}" x1="0" x2="0" visibility="hidden"/>
+          <polyline class="linie" points="{{ d.linie }}"/>
+          {% for p in d.punkte %}<circle class="punkt" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 4 if loop.last or d.punkte | length <= 15 else 2.5 }}" data-wert="{{ p.wert }}" data-datum="{{ p.datum }}"/>{% endfor %}
+          <text x="{{ d.links }}" y="145">{{ d.von }}</text><text x="{{ d.rechts }}" y="145" text-anchor="end">{{ d.bis }}</text>
+        </svg>
+        <div class="verlauf-info" role="status" hidden><strong></strong><span></span></div>
+      </div>
+      <p class="help">Zuletzt <strong>{{ d.punkte[-1].wert }}</strong>{% if d.schnitt %}, gestrichelt der Durchschnitt: <strong>{{ d.schnitt.text }}</strong>{% endif %}</p>
+      {% else %}<p class="muted-text">Das Diagramm erscheint ab zwei Werten.</p>{% endif %}
+    </figure>
+    {% endfor %}
+    {{ zeitraum('Je Monat', a.monate, a) }}
+    {{ zeitraum('Je Jahr', a.jahre, a) }}
+  </div>
+  <p class="help">Strecken zwischen zwei Tankvorgängen werden gleichmäßig auf die Tage verteilt, Kosten zählen am Tag des Tankens.{% if a.mehr_monate %} Angezeigt werden die neuesten 12 Monate, ältere findest du mit dem Filter, z. B. „{{ a.jahre[-1].titel }}“.{% endif %}</p>
+</details>
+{% endfor %}

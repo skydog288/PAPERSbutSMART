@@ -34,18 +34,18 @@
 
 <section class="card flush">
   <h2 class="pad">Alle Versicherungen</h2>
-  <table class="table clickable">
+  <table class="table clickable karten vers-liste">
     <thead><tr><th>Sparte</th><th>Versicherung</th><th>Versichert ist</th><th>Inhaber</th><th class="num">pro Jahr</th><th class="num">SB</th><th>Kündigen bis</th><th>Schaden-Hotline</th></tr></thead>
     <tbody>{% for v in vers %}
       <tr data-href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}" class="{{ 'warn' if v._calc.tage is not none and v.status == 'aktiv' and 0 <= v._calc.tage <= warn_days }}">
-        <td>{{ v.sparte or '–' }}</td>
-        <td><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{% if v.sichtbarkeit == PRIVAT %} {{ '🔒' | symbol }}{% endif %}</td>
-        <td>{{ v.versicherte or '' }}</td>
-        <td>{{ names.personen.get(v.person_id, '') }}</td>
+        <td data-label="Sparte">{{ v.sparte or '–' }}</td>
+        <td data-label="Versicherung"><a href="{{ url_for('entity_detail', entity='vertraege', rid=v.id) }}">{{ names.vertraege[v.id] }}</a>{% if v.sichtbarkeit == PRIVAT %} {{ '🔒' | symbol }}{% endif %}</td>
+        <td data-label="Versichert ist">{{ v.versicherte or '' }}</td>
+        <td data-label="Inhaber">{{ names.personen.get(v.person_id, '') }}</td>
         <td class="num nowrap">{{ (v._monat * 12) | money }}</td>
-        <td class="num nowrap">{{ v.selbstbeteiligung | money }}</td>
-        <td class="nowrap">{{ v._calc.kuendigen_bis | date }}</td>
-        <td class="nowrap">{{ v.schadenhotline or v.hotline or '' }}</td>
+        <td class="nowrap sb" data-label="Selbstbeteiligung">{{ v.selbstbeteiligung | money }}</td>
+        <td class="nowrap" data-label="Kündigen bis">{{ v._calc.kuendigen_bis | date }}</td>
+        <td class="nowrap" data-label="Schaden-Hotline">{{ v.schadenhotline or v.hotline or '' }}</td>
       </tr>
     {% else %}<tr><td colspan="8" class="empty">Noch keine Versicherungen. Lege sie als Vertrag mit Kategorie „Versicherung“ an.</td></tr>{% endfor %}
     </tbody>

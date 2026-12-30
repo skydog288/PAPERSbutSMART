@@ -44,6 +44,7 @@
   {% for k in kacheln %}<div class="tile"><span>{{ k.wert }}</span>{{ k.titel }}{% if k.hinweis %}<small>{{ k.hinweis }}</small>{% endif %}</div>{% endfor %}
 </div>
 {% endif %}
+{% if auswertung %}{% include auswertung.vorlage %}{% endif %}
 <div class="card flush">
 <table class="table clickable karten">
   <thead><tr>

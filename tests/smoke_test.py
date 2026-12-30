@@ -578,6 +578,21 @@ _za = [dict(fahrzeug_id=f, km_stand=k, betrag=b) for f, k, b in ((1, 100, 50), (
 _e = portal.kfz.tank_summen(_za, _za)
 check((_e["kosten"], _e["km"], round(_e["je_km"], 3)) == (230, 1500, 0.1), "… mehrere Fahrzeuge getrennt gerechnet")
 check(portal.kfz.tank_summen([_za[0], _za[2]], _za)["je_km"] == 0.1, "… gefilterte Zwischenfüllung zählt bei den Kosten pro km mit")
+_tk = [dict(datum=d, km_stand=k, betrag=b, menge=m) for d, k, b, m in (("2026-12-31", 1000, 50, 30), ("2027-01-10", 1100, 40, 20),
+       ("2027-02-20", 1510, 60, 35), ("2027-02-20", 1520, 10, 5))]
+_m, _j = portal.kfz.tank_zeitraeume(_tk)
+check([(x["titel"], x["kosten"], round(x["km"]), x["menge"]) for x in _m]
+      == [("Februar 2027", 70, 210, 40), ("Januar 2027", 40, 310, 20), ("Dezember 2026", 50, 0, 30)],
+      f"Tankbuch je Monat: Strecke über den Monatswechsel nach Tagen verteilt ({_m})")
+check([(x["titel"], x["kosten"], round(x["km"])) for x in _j] == [("2027", 110, 520), ("2026", 50, 0)], "… und je Jahr")
+_vd, _tage = portal.kfz.verlauf_diagramm, [HEUTE + dt.timedelta(days=i) for i in range(3)]
+check(_vd([(HEUTE, 7.0)], None, 1, "l") is None and len(_vd([(d, 1.8) for d in _tage], 1.8, 3, "€")["punkte"]) == 3
+      and len(_vd([(HEUTE, 7.0), (HEUTE, 8.0)], 7.5, 1, "l")["punkte"]) == 2, "… Diagramm: einzelner, gleiche und gleichzeitige Werte")
+_d = _vd(list(zip(_tage, (7.0, 9.3, 8.2))), 8.1, 1, "l")
+check(all(_d["oben"] <= p["y"] <= _d["unten"] and _d["links"] <= p["x"] <= _d["rechts"] for p in _d["punkte"])
+      and _d["punkte"][1]["y"] < _d["punkte"][2]["y"] < _d["punkte"][0]["y"], "… Werte liegen richtig im Diagramm")
+check(liste.count("<polyline") == 2 and "Ø 6,5 l" in liste and "Je Monat" in liste and " style=" not in liste,
+      "Tankbuch: Auswertung mit Verbrauch und Preis")
 check("6,5 l" in c.get("/kfz").get_data(as_text=True), "Ø Verbrauch in der Übersicht")
 check(db().execute("SELECT km_stand FROM fahrzeuge WHERE id=?", (f1,)).fetchone()[0] == 36000,
       "Höherer km-Stand aus dem Tankbuch ins Fahrzeug übernommen")
@@ -1658,6 +1673,32 @@ check(_von("127.0.0.1") == "2001:db8:5::99 https" and _von("2001:db8:1::5") == "
       and _von("::ffff:127.0.0.1") == "2001:db8:5::99 https", "Vom Proxy: echte Adresse und HTTPS übernommen")
 check(_von("2001:db8:2::8") == "2001:db8:2::8 http" and _von("2001:db8:9::9") == "2001:db8:9::9 http",
       "Direkter Aufruf: erfundene Adresse wird ignoriert")
+
+print("Neu in 1.15: Notfallordner jährlich prüfen, Handy-Ansicht")
+_nf = "Notfallordner prüfen und neu drucken"
+c.post("/notfallordner/geprueft", data=dict(csrf="falsch"))
+check(not db().execute("SELECT 1 FROM portal_settings WHERE key='notfall_geprueft'").fetchone(), "Bestätigen nur mit Formular-Token")
+_s = seite(c, "/kalender?tage=60")
+check(_nf in _s and 'href="/notfallordner"' in _s, "Kalender: Erinnerung führt zum Notfallordner")
+einst(notfall_start=(HEUTE - dt.timedelta(days=40)).isoformat(), portal_url="https://haushalt.example.com")
+check("Jetzt wieder fällig" in seite(c, "/notfallordner") and _nf in seite(c, "/"), "Fällig: Hinweis auf Seite und Übersicht")
+_lk = re.search(r"/kalender/\d+\.ics\?token=[0-9a-f]+", seite(c, "/kalender")).group(0)
+check("URL:https://haushalt.example.com/notfallordner" in seite(c, _lk), "… auch im Kalender-Abo mit richtigem Link")
+_zeile = db().execute("SELECT * FROM users WHERE username='admin'").fetchone()
+_fr = mail_modul.fristen_fuer(_zeile, dict(kategorien=["notfall"], vorlauf=30))
+check([x["titel"] for x in _fr] == [_nf], "… und als eigene Auswahl für Mails")
+_txt = mail_modul._mail_inhalt(dict(mail_modul.DEFAULTS, portal_url="https://haushalt.example.com"), _zeile,
+                               [dict(x, stufe=3) for x in _fr])[1]
+check("https://haushalt.example.com/notfallordner" in _txt and "/e/notfallordner" not in _txt, "… Mail mit richtigem Link")
+_l, _TL = login("nur-notfall", "partner12345")
+check(post(_l, _TL, "/notfallordner/geprueft", {}).status_code == 403 and _nf in seite(_l, "/kalender"),
+      "Nur Lesen: Erinnerung sehen, aber nicht bestätigen")
+check(_nf not in seite(login("nur-kfz", "partner12345")[0], "/kalender"), "Ohne Recht für den Notfallordner keine Erinnerung")
+post(c, T, "/notfallordner/geprueft", {})
+_s = seite(c, "/notfallordner")
+check("Zuletzt geprüft am" in _s and portal.fmt_date(portal.add_months(portal.TODAY(), 12)) in _s
+      and _nf not in seite(c, "/kalender?tage=300") and _nf not in _s, "Bestätigt: nächste Erinnerung in einem Jahr")
+check('data-label="Schaden-Hotline"' in seite(c, "/versicherungen"), "Versicherungen am Handy als Karten")
 
 print()
 if FEHLER:
