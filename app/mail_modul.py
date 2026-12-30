@@ -41,6 +41,7 @@ KATEGORIEN = [  # Schlüssel, Bezeichnung, benötigtes Modul
     ("kfz", "Fahrzeuge: HU/AU, Inspektion, Reifenwechsel, Garantieende", "kfz"),
     ("rechnungen", "Rechnungen: Garantie endet, Rückgabefrist", "rechnungen"),
     ("altersvorsorge", "Altersvorsorge: Rente beantragen, Auszahlung, Wiedervorlage", "altersvorsorge"),
+    ("notfall", "Notfallordner: einmal im Jahr prüfen und neu drucken", "notfall"),
 ]
 KAT_LABEL = {k: t for k, t, _ in KATEGORIEN}
 VORLAUF_OPTIONEN = [7, 14, 30, 45, 60, 90]
@@ -133,7 +134,7 @@ def _html_mail(titel, absaetze_html, fuss=""):
 
 # ---------------------------------------------------------------------------- Fristen
 def kategorie(x):
-    if x.get("modul") in ("immobilien", "kfz", "rechnungen", "altersvorsorge"):
+    if x.get("modul") in ("immobilien", "kfz", "rechnungen", "altersvorsorge", "notfall"):
         return x["modul"]
     return {"termine": "termine", "konten": "konten", "einkommen": "einkommen",
             "schaeden": "versicherungen"}.get(x.get("link_entity"), "vertraege")
@@ -228,7 +229,7 @@ def _mail_inhalt(cfg, row, eintraege):
             wann = ("heute" if t == 0 else "morgen" if t == 1 else "seit gestern überfällig" if t == -1
                     else f"seit {-t} Tagen überfällig" if t < 0 else f"in {t} Tagen")
             bezug = f"{e['bezug']}: " if e.get("bezug") else ""
-            link = f"{basis}/e/{e['link_entity']}/{e['link_id']}" if basis else ""
+            link = basis + (e.get("pfad") or f"/e/{e['link_entity']}/{e['link_id']}") if basis else ""
             text.append(f"- {P.fmt_date(e['datum'])} ({wann}) – {bezug}{e['titel']}" + (f"\n  {link}" if link else ""))
             farbe = "#b91c1c" if st == 3 else ("#b45309" if st == 2 else "#374151")
             titel_html = html.escape(f"{bezug}{e['titel']}")

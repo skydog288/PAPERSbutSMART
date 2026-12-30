@@ -20,6 +20,20 @@
     {% if privat %}<br>{{ '⚠' | symbol }} Diese Ansicht enthält {{ privat }} „nur für mich“-Einträge. Dein Partner sieht sie in seiner Ansicht nicht – was im Ernstfall wichtig ist, besser auf „gemeinsam“ stellen oder diesen Ausdruck hinterlegen.{% endif %}</p>
 </div>
 
+{% set faellig = pruefung.naechste <= heute %}
+<div class="card noprint nf-pruefung">
+  <div>
+    <h2>Jährlich prüfen</h2>
+    <p>{% if pruefung.am %}Zuletzt geprüft am <strong>{{ pruefung.am | date }}</strong>{% if pruefung.von %} von {{ pruefung.von }}{% endif %}.{% else %}Noch nicht als geprüft markiert.{% endif %}
+      {{ 'Jetzt wieder fällig.' if faellig else 'Nächste Erinnerung am ' ~ (pruefung.naechste | date) ~ '.' }}</p>
+    <p class="help">Stimmen Ansprechpartner, Verträge und Aufbewahrungsorte noch? Dann neu drucken und den alten Ausdruck vernichten.</p>
+  </div>
+  {% if perm('notfallinfos', 2) %}<form method="post" action="{{ url_for('notfall_geprueft') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn {{ 'primary' if faellig }}">Geprüft und neu gedruckt</button>
+  </form>{% endif %}
+</div>
+
 <section class="card nf">
   <h2>1. Wichtige Ansprechpartner und Hinweise</h2>
   {% for kat, items in infos %}

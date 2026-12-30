@@ -17,6 +17,7 @@ Einbindung in app.py:
   - register(sys.modules[__name__])  → Seiten (vor init_db())
 """
 import datetime as dt
+import math
 
 P = None  # Portal-Modul (app.py), wird in register() gesetzt
 
@@ -313,6 +314,7 @@ def anreichern(ctx):
             if t.get("voll") != "nein":
                 if voll_km is not None and km > voll_km:
                     t["_verbrauch"] = menge / (km - voll_km) * 100
+                    t["_strecke"], t["_strecke_menge"] = km - voll_km, menge
                     gesamt_menge += menge
                     gesamt_km += km - voll_km
                 if erste_voll is None:
@@ -405,6 +407,139 @@ def computed(entity, row, col, ctx):
         alter = P.TODAY().year - j
         return f"{alter} Jahre" + (" ⚠" if alter >= 8 else "")
     return None
+
+
+def tank_summen(rows, alle):
+    """Kosten und Kilometer der angezeigten Tankvorgänge (rows). alle: sämtliche sichtbaren Tankvorgänge.
+    Kosten pro km: Die erste Füllung zählt nicht mit – sie wurde für Kilometer davor gebraucht bzw. steckt im Startstand."""
+    kosten, km, kosten_strecke = sum(_f(r.get("betrag")) for r in rows), 0, 0.0
+    autos = {r.get("fahrzeug_id") for r in rows}
+    for fid in autos:
+        staende = [k for k in (P.to_int(r.get("km_stand"), 0) for r in rows if r.get("fahrzeug_id") == fid) if k]
+        if not staende or max(staende) == min(staende):
+            continue
+        von, bis = min(staende), max(staende)
+        km += bis - von
+        # alle Füllungen der Strecke, auch wenn der Filter dazwischen welche ausblendet
+        kosten_strecke += sum(_f(r.get("betrag")) for r in alle if r.get("fahrzeug_id") == fid
+                              and von < P.to_int(r.get("km_stand"), 0) <= bis)
+    return dict(kosten=kosten, km=km, je_km=kosten_strecke / km if km and kosten_strecke else None, autos=len(autos))
+
+
+def list_kacheln(entity, rows, ctx):
+    """Summen über der Liste: beim Tankbuch Gesamtkosten, Kilometer und Kosten pro km."""
+    if entity != "kfz_tanken" or not rows:
+        return None
+    s = tank_summen(rows, ctx[0].get("kfz_tanken", []))
+    zusammen = f"{s['autos']} Fahrzeuge zusammen" if s["autos"] > 1 else ""
+    n = len(rows)
+    return [dict(wert=P.fmt_money(s["kosten"]), titel="Gesamtkosten",
+                 hinweis=f"{n} Tankvorg{'ang' if n == 1 else 'änge'}" + (f", {zusammen}" if zusammen else "")),
+            dict(wert=P.fmt_km(s["km"]) if s["km"] else "–", titel="Gesamtkilometer",
+                 hinweis="vom ersten bis zum letzten Tanken" if s["km"] else "ab dem zweiten Tankvorgang"),
+            dict(wert=P.fmt_money(s["je_km"]) if s["je_km"] else "–", titel="Kosten pro km",
+                 hinweis=f"{P.fmt_money(s['je_km'] * 100)} pro 100 km, ohne die erste Füllung" if s["je_km"]
+                 else "ab dem zweiten Tankvorgang")]
+
+
+def tank_zeitraeume(rows):
+    """Kosten, Kilometer und Menge der Tankvorgänge eines Fahrzeugs je Monat und je Jahr, neueste zuerst.
+    Die Strecke zwischen zwei Tankvorgängen wird gleichmäßig auf die Tage dazwischen verteilt."""
+    monate = {}
+
+    def feld(d):
+        return monate.setdefault((d.year, d.month), dict(kosten=0.0, km=0.0, menge=0.0))
+    staende = []
+    for r in rows:
+        d = P.parse_date(r.get("datum"))
+        if not d:
+            continue
+        m = feld(d)
+        m["kosten"] += _f(r.get("betrag"))
+        m["menge"] += _f(r.get("menge"))
+        if P.to_int(r.get("km_stand"), 0):
+            staende.append((P.to_int(r["km_stand"], 0), d))
+    staende.sort()
+    for (km1, d1), (km2, d2) in zip(staende, staende[1:]):
+        tage = (d2 - d1).days
+        if tage <= 0:
+            feld(d2)["km"] += km2 - km1
+            continue
+        d = d1
+        while d < d2:  # Monat für Monat, der Tag des Tankens zählt zur Strecke davor
+            ende = min(d2, P.add_months(dt.date(d.year, d.month, 1), 1) - dt.timedelta(days=1))
+            if ende == d:  # letzter Tag des Monats: weiter mit dem nächsten Monat
+                ende = min(d2, P.add_months(dt.date(d.year, d.month, 1), 2) - dt.timedelta(days=1))
+            feld(ende)["km"] += (km2 - km1) * (ende - d).days / tage
+            d = ende
+    jahre = {}
+    for (j, _m), w in monate.items():
+        s = jahre.setdefault(j, dict(kosten=0.0, km=0.0, menge=0.0))
+        for k in s:
+            s[k] += w[k]
+    return ([dict(w, titel=f"{P.haushaltsbuch.MONATE[m - 1]} {j}") for (j, m), w in sorted(monate.items(), reverse=True)],
+            [dict(w, titel=str(j)) for j, w in sorted(jahre.items(), reverse=True)])
+
+
+def verlauf_diagramm(punkte, schnitt, stellen, einheit_text):
+    """Rechnet Werte (Datum, Zahl) in Bildpunkte für das Liniendiagramm um. Unter zwei Werten: None."""
+    punkte = sorted(punkte)[-60:]
+    if len(punkte) < 2:
+        return None
+    breite, links, rechts, oben, unten = 360, 40, 348, 14, 128
+    werte = [w for _d, w in punkte] + ([schnitt] if schnitt else [])
+    tief, hoch = min(werte), max(werte)
+    spanne = (hoch - tief) or abs(hoch) * 0.1 or 1.0
+    schritt = next(s for p in range(-3, 6) for s in (10.0 ** p, 2 * 10.0 ** p, 5 * 10.0 ** p) if spanne / s <= 5)
+    y0, y1 = math.floor(tief / schritt + 1e-9) * schritt, math.ceil(hoch / schritt - 1e-9) * schritt
+    if y1 <= y0:
+        y1 = y0 + schritt
+    t0, t1 = punkte[0][0], punkte[-1][0]
+    tage = (t1 - t0).days or 1
+
+    def x(d, i):
+        anteil = (d - t0).days / tage if t1 > t0 else i / (len(punkte) - 1)
+        return round(links + anteil * (rechts - links), 1)
+
+    def y(w):
+        return round(unten - (w - y0) / (y1 - y0) * (unten - oben), 1)
+    achse = max(0, -math.floor(math.log10(schritt) + 1e-9))
+    p = [dict(x=x(d, i), y=y(w), datum=P.fmt_date(d), wert=f"{_zahl(w, stellen)} {einheit_text}")
+         for i, (d, w) in enumerate(punkte)]
+    return dict(breite=breite, links=links, rechts=rechts, unten=unten, oben=oben, punkte=p,
+                linie=" ".join(f"{q['x']},{q['y']}" for q in p), von=p[0]["datum"], bis=p[-1]["datum"],
+                raster=[dict(y=y(y0 + i * schritt), text=_zahl(y0 + i * schritt, achse))
+                        for i in range(round((y1 - y0) / schritt) + 1)],
+                schnitt=dict(y=y(schnitt), text=f"Ø {_zahl(schnitt, stellen)} {einheit_text}") if schnitt else None)
+
+
+def list_auswertung(entity, rows, ctx):
+    """Tankbuch: je Fahrzeug Monate, Jahre und der Verlauf von Verbrauch und Preis."""
+    if entity != "kfz_tanken" or not rows:
+        return None
+    autos = {}
+    for r in rows:
+        autos.setdefault(r.get("fahrzeug_id"), []).append(r)
+    out = []
+    for fid, eintraege in autos.items():
+        e = eintraege[0].get("_einheit") or "l"
+        monate, jahre = tank_zeitraeume(eintraege)
+        datiert = [(P.parse_date(r.get("datum")), r) for r in eintraege if P.parse_date(r.get("datum"))]
+        verbrauch = [(d, r["_verbrauch"]) for d, r in datiert if r.get("_verbrauch")]
+        strecke = sum(r["_strecke"] for _d, r in datiert if r.get("_verbrauch"))
+        preis = [(d, r["_preis"]) for d, r in datiert if r.get("_preis")]
+        menge = sum(_f(r.get("menge")) for _d, r in datiert if r.get("_preis"))
+        out.append(dict(
+            name=ctx[1].get("fahrzeuge", {}).get(fid, "Fahrzeug"), einheit=e, monate=monate[:12], jahre=jahre,
+            mehr_monate=max(len(monate) - 12, 0), diagramme=[
+                dict(titel="Verbrauch", was=f"{e} pro 100 km, von voll bis voll", d=verlauf_diagramm(
+                    verbrauch, sum(r["_strecke_menge"] for _d, r in datiert if r.get("_verbrauch")) / strecke * 100
+                    if strecke else None, 1, e)),
+                dict(titel="Strompreis" if e == "kWh" else "Spritpreis", was=f"€ pro {'kWh' if e == 'kWh' else 'Liter'}",
+                     d=verlauf_diagramm(preis, sum(_f(r.get("betrag")) for _d, r in datiert if r.get("_preis")) / menge
+                                        if menge else None, 3, "€"))]))
+    out.sort(key=lambda a: a["name"].lower())
+    return dict(vorlage="_tank_auswertung.html", autos=out)
 
 
 def row_class(entity, row):

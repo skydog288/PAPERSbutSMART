@@ -31,7 +31,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.14.2"
+APP_VERSION = "1.15.0"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -549,6 +549,9 @@ def init_db():
     # Prüfwert: Beim Wiederherstellen lässt sich so erkennen, ob Schlüssel und Datenbank zusammengehören
     db.execute("INSERT OR IGNORE INTO portal_settings (key, value) VALUES ('schluessel_probe', ?)",
                (encrypt("ok"),))
+    # v1.15: Notfallordner einmal im Jahr prüfen – die erste Erinnerung kommt 30 Tage nach dem Einrichten bzw. Update
+    db.execute("INSERT OR IGNORE INTO portal_settings (key, value) VALUES ('notfall_start', ?)",
+               (TODAY().isoformat(),))
     # Initialer Administrator
     if not db.execute("SELECT 1 FROM users").fetchone():
         user = os.environ.get("ADMIN_USER", "admin")
@@ -1125,9 +1128,20 @@ def build_context():
     return data, names, by_id
 
 
+def notfall_stand():
+    """Wann der Notfallordner zuletzt geprüft wurde und wann wieder: dict(am, von, naechste)."""
+    werte = dict(get_db().execute("SELECT key, value FROM portal_settings WHERE key IN "
+                                  "('notfall_start', 'notfall_geprueft', 'notfall_geprueft_von')"))
+    am = parse_date(werte.get("notfall_geprueft"))
+    start = parse_date(werte.get("notfall_start")) or TODAY()
+    return dict(am=am, von=werte.get("notfall_geprueft_von") or "",
+                naechste=add_months(am, 12) if am else start + dt.timedelta(days=30))
+
+
 def all_deadlines(ctx, modul=None):
     """Alle Fristen aller aktiven Module in einer Liste.
-    Felder: datum, tage, titel, art, modul, bezug (Name), bezug_entity, bezug_id, link_entity, link_id, hinweis"""
+    Felder: datum, tage, titel, art, modul, bezug (Name), bezug_entity, bezug_id, link_entity, link_id, hinweis,
+    pfad (nur wenn die Frist zu einer Seite statt zu einem Eintrag gehört)"""
     data, names, _ = ctx
     today = TODAY()
     out = []
@@ -1195,6 +1209,10 @@ def all_deadlines(ctx, modul=None):
                 bezug=bezug, bezug_entity=be, bezug_id=bi, link_entity="termine", link_id=t["id"],
                 hinweis=("alle " + str(t["wiederholung_monate"]) + " Monate") if to_int(t.get("wiederholung_monate"), 0)
                 else None)
+    if modul in (None, "notfall") and mod_level("notfall") >= 1:
+        add(datum=notfall_stand()["naechste"], titel="Notfallordner prüfen und neu drucken", art="Notfallordner",
+            modul="notfall", bezug="", bezug_entity=None, bezug_id=None, link_entity="notfallordner", link_id=0,
+            pfad="/notfallordner", hinweis="einmal im Jahr")
     for m, fn in _hook("fristen"):
         if m.MODUL in ENABLED_MODULES and modul in (None, m.MODUL):
             fn(ctx, add)
@@ -1869,7 +1887,7 @@ def notfallordner():
         personen.append(dict(p=p, arbeit=[e for e in data.get("einkommen", []) if e.get("person_id") == p["id"]
                                           and e.get("status") != "beendet"],
                              konten=[k for k in konten if p["id"] in (k.get("person_id"), k.get("person2_id"))]))
-    fristen = [x for x in all_deadlines(ctx) if x["tage"] is not None and x["tage"] <= 90]
+    fristen = [x for x in all_deadlines(ctx) if x["tage"] is not None and x["tage"] <= 90 and x["modul"] != "notfall"]
     schaeden = [sch for sch in data.get("schaeden", []) if sch.get("status") in SCHADEN_OFFEN]
     privat = sum(1 for e in data.values() for r in e if r.get("sichtbarkeit") == PRIVAT)
     immo = immobilien.notfall(ctx) if "immobilien" in data else []
@@ -1878,7 +1896,24 @@ def notfallordner():
     return render_template("notfallordner.html", infos=infos, personen=personen, konten=konten, vers=vers, immo=immo,
                            autos=autos, vorsorge=vorsorge,
                            sonst=sonst, fristen=fristen, schaeden=schaeden, names=names, voll_iban=voll_iban,
-                           privat=privat, stand=fmt_date(TODAY()), kosten=request.args.get("ohnekosten") != "1")
+                           privat=privat, stand=fmt_date(TODAY()), kosten=request.args.get("ohnekosten") != "1",
+                           pruefung=notfall_stand(), heute=TODAY())
+
+
+@app.route("/notfallordner/geprueft", methods=["POST"])
+@login_required()
+def notfall_geprueft():
+    require_module("notfall")
+    if not perm("notfall", 2):
+        abort(403)
+    db = get_db()
+    for k, v in (("notfall_geprueft", TODAY().isoformat()), ("notfall_geprueft_von", session["user"])):
+        db.execute("INSERT INTO portal_settings (key, value) VALUES (?, ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, v))
+    db.commit()
+    audit("Notfallordner geprüft")
+    flash(f"Notiert. Die nächste Erinnerung kommt zum {fmt_date(notfall_stand()['naechste'])}.", "ok")
+    return redirect(url_for("notfallordner"))
 
 
 @app.route("/suche")
@@ -1953,15 +1988,17 @@ def entity_list(entity):
     fm = field_map(entity)
     status_opts = fm.get("status", {}).get("options", [])
     kategorie_opts = fm.get("kategorie", {}).get("options", []) if fm.get("kategorie", {}).get("type") == "select" else []
-    gekuerzt = 0
+    gekuerzt, alle = 0, rows
     if ent.get("max_rows") and len(rows) > ent["max_rows"] and not (q or status or kategorie):
         gekuerzt, rows = len(rows) - ent["max_rows"], rows[:ent["max_rows"]]  # sehr lange Listen (z. B. Umsätze)
     table = [(r, [cell_value(entity, r, c, ctx) for c in ent["list_cols"]], row_class(entity, r)) for r in rows]
     summe = sum(r.get("_monat") or 0 for r in rows) if entity == "vertraege" else None
+    kacheln = next((k for k in (fn(entity, alle, ctx) for _m, fn in _hook("list_kacheln")) if k), [])
+    auswertung = next((a for a in (fn(entity, alle, ctx) for _m, fn in _hook("list_auswertung")) if a), None)
     return render_template("list.html", entity=entity, ent=ent, table=table, q=request.args.get("q", ""),
                            can_edit=entity_level(entity) >= 2, status=status, status_opts=status_opts,
                            kategorie=kategorie, kategorie_opts=kategorie_opts, sort=sort, desc=desc, fm=fm,
-                           summe=summe, gekuerzt=gekuerzt)
+                           summe=summe, gekuerzt=gekuerzt, kacheln=kacheln, auswertung=auswertung)
 
 
 @app.route("/e/<entity>/<int:rid>")
@@ -2418,7 +2455,7 @@ def calendar_ics(uid):
               f"DTEND;VALUE=DATE:{(x['datum'] + dt.timedelta(days=1)).strftime('%Y%m%d')}",
               f"SUMMARY:{esc(summary)}", f"CATEGORIES:{esc(x.get('art') or 'Frist')}", "TRANSP:TRANSPARENT"]
         if basis:
-            ev.append(f"URL:{basis}/e/{x['link_entity']}/{x['link_id']}")
+            ev.append("URL:" + basis + (x.get("pfad") or f"/e/{x['link_entity']}/{x['link_id']}"))
         lines += ev + ["BEGIN:VALARM", "TRIGGER:-P7D", "ACTION:DISPLAY", f"DESCRIPTION:{esc(summary)}", "END:VALARM",
                        "END:VEVENT"]
     lines.append("END:VCALENDAR")

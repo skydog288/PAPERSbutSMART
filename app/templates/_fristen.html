@@ -8,7 +8,7 @@
     {% else %}<span class="blatt leer"><b>–</b></span>{% endif %}
     <div class="frist-text">
       {% set haupt = x.bezug if eigen else x.titel %}
-      {% if perm(x.link_entity) %}<a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ haupt }}</a>{% else %}<strong>{{ haupt }}</strong>{% endif %}
+      {% if x.pfad %}<a href="{{ x.pfad }}">{{ haupt }}</a>{% elif perm(x.link_entity) %}<a href="{{ url_for('entity_detail', entity=x.link_entity, rid=x.link_id) }}">{{ haupt }}</a>{% else %}<strong>{{ haupt }}</strong>{% endif %}
       <small>{% if eigen %}{{ x.titel }}{% elif x.bezug and x.bezug_entity and perm(x.bezug_entity) %}<a href="{{ url_for('entity_detail', entity=x.bezug_entity, rid=x.bezug_id) }}">{{ x.bezug }}</a>{% elif x.bezug %}{{ x.bezug }}{% endif %}{% if x.hinweis %} ({{ x.hinweis }}){% endif %}</small>
     </div>
     <span class="frist-art">{{ x.art or '' }}</span>
