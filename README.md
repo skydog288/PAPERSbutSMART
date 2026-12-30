@@ -372,3 +372,32 @@ Siehe [`SECURITY.md`](SECURITY.md).
 ## Lizenz
 MIT-Lizenz: Nutzen, ändern und weitergeben ist erlaubt, ohne Gewähr. Der Text steht in [`LICENSE`](LICENSE).
 Die Liniensymbole stammen von Lucide (ISC-Lizenz, Text in `app/static/LIZENZ-symbole.txt`).
+
+## Systeminformationen und Belege ab 1.16
+
+**Verwaltung → Systeminformationen** zeigt Administratoren die Portalversion, Datenbankgröße inklusive
+Schreibprotokoll, freien Speicher am Daten- und Backup-Ziel sowie den letzten erfolgreichen automatischen
+Sicherungslauf. Die Anzeige sagt nichts über externe Sicherungen oder deren Wiederherstellbarkeit aus.
+
+**Verwaltung → Paperless → Dokumenteneingang** zeigt Administratoren die noch nicht zugeordneten Dokumente.
+Blättere bei Bedarf weiter. Pro Seite prüft das Portal 20 Dokumente und überspringt auch Belege im Papierkorb.
+Es sucht im Titel, beim Korrespondenten und im erkannten Text nach Anbieter, Kunden- und Vertragsnummer
+(einschließlich Policennummer, jeweils ab vier Zeichen). Erst ein Klick bestätigt die Zuordnung.
+
+Mit **Rechnung vorbereiten** öffnest du das normale Rechnungsformular. Prüfe Titel, Aussteller und Datum.
+Fehlt im erkannten Text das Rechnungsdatum, schlägt das Portal das Dokumentdatum vor. Der Betrag wird nur
+bei einer eindeutigen beschrifteten Summe vorgeschlagen, etwa „Gesamtbetrag 123,45 €“. Die Rechnung ist
+zunächst auf „nur für mich“ gestellt. Beim Speichern wird der Beleg verknüpft.
+
+**Direkt hochladen** geht mit Bearbeitungsrecht im Abschnitt „Belege aus Paperless“. Dafür benötigt der
+Paperless-Benutzer des Tokens zusätzlich Rechte zum Hinzufügen von Dokumenten und zum Lesen der Aufgaben.
+Der Verbindungstest prüft den Lesezugriff auf die Dokumentenliste. PDF, JPEG und PNG bis 15 MiB sind möglich,
+Bilder bis 25 Megapixel werden als JPEG übertragen. Die Kameraauswahl hängt vom Browser ab.
+Lass die Seite während der Verarbeitung offen. Nach etwa 90 Sekunden kannst du die Prüfung durch Neuladen
+fortsetzen. Die Zuordnung läuft nur in dieser Browsersitzung. Bei Abbruch bleibt die Datei in Paperless.
+Bei Duplikaten, Verbindungsfehlern oder nach Abmeldung zuerst dort nachsehen und gegebenenfalls manuell verknüpfen.
+Das Portal warnt bei fehlenden Belegen beim Laden der Vorschau. „Verfügbarkeit prüfen“ fragt direkt nach.
+
+**Datenschutz** – Die Sichtbarkeit im Portal ändert keine Berechtigungen in Paperless. Zwischen Upload und
+Verknüpfung kann der Beleg über die gemeinsame Paperless-Suche sichtbar sein. Für vertrauliche Dokumente
+vorher die Freigaben in Paperless prüfen. Die Vorschläge werden lokal aus den Paperless-Daten ermittelt.

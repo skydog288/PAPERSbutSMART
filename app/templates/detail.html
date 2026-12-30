@@ -206,6 +206,13 @@
           {% if PAPERLESS_API %}<a class="btn small" href="{{ url_for('paperless_download', doc_id=b.paperless_id) }}" target="_blank" rel="noopener">PDF öffnen</a>{% endif %}
           {% if PAPERLESS_PUBLIC_URL %}<a class="btn small ghost" href="{{ PAPERLESS_PUBLIC_URL }}/documents/{{ b.paperless_id }}/details" target="_blank" rel="noopener">In Paperless ↗</a>{% endif %}
           {% if can_edit %}
+          {% if PAPERLESS_API %}
+          <form method="post" action="{{ url_for('pl_aktion', entity=entity, rid=row.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="nr" value="{{ b.paperless_id }}">
+            <button class="btn small" name="aktion" value="pruefen">Verfügbarkeit prüfen</button>
+          </form>
+          {% endif %}
           <form method="post" action="{{ url_for('beleg_remove', entity=entity, rid=row.id, bid=b.id) }}" data-confirm="Verknüpfung zu „{{ b.titel }}“ entfernen? Das Dokument bleibt in Paperless.">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost danger">Entfernen</button>
           </form>
@@ -219,6 +226,7 @@
 
   {% if can_edit %}
     {% if PAPERLESS_API %}
+    {% include "_upload.html" %}
     <form class="filterbar plsearch" method="get" action="{{ url_for('entity_detail', entity=entity, rid=row.id) }}#belege">
       <input type="search" name="pl_q" value="{{ pl_q }}" placeholder="In Paperless suchen: Vertragsnummer, Anbieter, Police …">
       <select name="pl_sort" aria-label="Sortierung" {{ 'data-autosubmit' if pl_results is not none }}>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Systeminformationen{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Systeminformationen</h1><a class="btn" href="{{ url_for('system_info') }}">Aktualisieren</a></div>
+<div class="grid2 abstand">
+  <section class="card"><h2>Portal</h2>
+    <p>Version <strong>{{ version }}</strong></p>
+    <p>Datenbank einschließlich Schreibprotokoll · {{ db_size }}</p>
+    <p>Datenspeicher · {{ space }}</p>
+  </section>
+  <section class="card"><h2>Automatische Sicherung</h2>
+    <p>Planung · {{ 'täglich um ' ~ cfg.backup_uhrzeit if cfg.backup_auto == '1' else 'ausgeschaltet' }}</p>
+    {% if cfg.backup_fehler %}<p class="flash error">Sicherung fehlgeschlagen. Bitte die Backup-Seite prüfen.</p>{% endif %}
+    <p>Letzter erfolgreicher Lauf · {{ cfg.backup_letzter|replace('T', ' ') or 'noch keiner' }}</p>
+    <p>{{ anzahl }} Sicherungen im Backup-Ordner · {{ ziel }}</p>
+    <a class="btn" href="{{ url_for('backup') }}">Backups prüfen</a>
+  </section>
+</div>
+{% endblock %}

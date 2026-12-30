@@ -1,0 +1,19 @@
+{% set ziel = url_for('pl_aktion', entity=entity, rid=row.id) %}
+{% if 'pl:' ~ entity ~ ':' ~ row.id in session %}
+<form class="filterbar" method="post" action="{{ ziel }}" data-papier>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <span>Paperless verarbeitet den Beleg. Bitte diese Seite geöffnet lassen.</span>
+  <button class="btn" name="aktion" value="stop">Zuordnung abbrechen</button>
+</form>
+{% else %}
+<form class="filterbar" method="post" enctype="multipart/form-data" action="{{ ziel }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="aktion" value="senden">
+  <label>PDF oder Foto (JPEG/PNG bis 15 MiB)
+    <input type="file" name="datei" accept="image/jpeg,image/png,application/pdf" required>
+  </label>
+  <button class="btn" type="button" data-foto hidden>Foto aufnehmen</button>
+  <button class="btn primary">Hochladen und verknüpfen</button>
+</form>
+<p class="help">Am Handy kannst du auch ein Foto aufnehmen. Für die Kopie in Paperless gelten dessen eigene Zugriffsrechte, auch bei privaten Einträgen.</p>
+{% endif %}
