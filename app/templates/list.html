@@ -39,6 +39,11 @@
   {% if q or status or kategorie %}<a class="btn ghost" href="{{ url_for('entity_list', entity=entity) }}">Zurücksetzen</a>{% endif %}
 </form>
 
+{% if kacheln %}
+<div class="tiles small">
+  {% for k in kacheln %}<div class="tile"><span>{{ k.wert }}</span>{{ k.titel }}{% if k.hinweis %}<small>{{ k.hinweis }}</small>{% endif %}</div>{% endfor %}
+</div>
+{% endif %}
 <div class="card flush">
 <table class="table clickable karten">
   <thead><tr>

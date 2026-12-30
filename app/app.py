@@ -31,7 +31,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.14.2"
+APP_VERSION = "1.15.0"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -1953,15 +1953,16 @@ def entity_list(entity):
     fm = field_map(entity)
     status_opts = fm.get("status", {}).get("options", [])
     kategorie_opts = fm.get("kategorie", {}).get("options", []) if fm.get("kategorie", {}).get("type") == "select" else []
-    gekuerzt = 0
+    gekuerzt, alle = 0, rows
     if ent.get("max_rows") and len(rows) > ent["max_rows"] and not (q or status or kategorie):
         gekuerzt, rows = len(rows) - ent["max_rows"], rows[:ent["max_rows"]]  # sehr lange Listen (z. B. Umsätze)
     table = [(r, [cell_value(entity, r, c, ctx) for c in ent["list_cols"]], row_class(entity, r)) for r in rows]
     summe = sum(r.get("_monat") or 0 for r in rows) if entity == "vertraege" else None
+    kacheln = next((k for k in (fn(entity, alle, ctx) for _m, fn in _hook("list_kacheln")) if k), [])
     return render_template("list.html", entity=entity, ent=ent, table=table, q=request.args.get("q", ""),
                            can_edit=entity_level(entity) >= 2, status=status, status_opts=status_opts,
                            kategorie=kategorie, kategorie_opts=kategorie_opts, sort=sort, desc=desc, fm=fm,
-                           summe=summe, gekuerzt=gekuerzt)
+                           summe=summe, gekuerzt=gekuerzt, kacheln=kacheln)
 
 
 @app.route("/e/<entity>/<int:rid>")

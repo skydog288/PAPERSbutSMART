@@ -63,7 +63,7 @@ Actions-Protokolle des bisherigen Repos werden dabei nicht mit veröffentlicht.
   (Konstante `MODUL`, `ENTITY_NAMEN`, `entities()`, `register()`): in `app.py` importieren und in
   `ERWEITERUNGEN` eintragen. Dann ruft `app.py` automatisch auf, was die Datei hat: `anreichern(ctx)`,
   `fristen(ctx, add)` (Fristen erscheinen so in Übersicht, Kalender-Abo und Mails), `computed()`,
-  `row_class()`, `detail_extra()` (kommt in der Detailseite als `extra[DETAIL_KEY]` an, Standard `MODUL`),
+  `row_class()`, `list_kacheln()` (Summen über der Liste), `detail_extra()` (kommt in der Detailseite als `extra[DETAIL_KEY]` an, Standard `MODUL`),
   `after_save()`, dazu `BELEG_ENTITIES`, `BILD_ENTITIES`, `COMPUTED_LABELS`, `PAPERLESS_SUCHE`, `CASCADE`.
 - **„nur für mich“:** Jede neue Haupttabelle mit persönlichen Daten bekommt das Feld
   `F("sichtbarkeit", …, options=SICHTBARKEIT)`. `owner_id` setzt `entity_edit` automatisch.

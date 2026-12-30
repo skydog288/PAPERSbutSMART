@@ -568,6 +568,16 @@ for tage, km, liter, euro in ((30, "35.000", "40", "70"), (20, "35.500", "35", "
 check(db().execute("SELECT COUNT(*) FROM kfz_tanken").fetchone()[0] == 3, "Drei Tankvorgänge erfasst")
 liste = c.get("/e/kfz_tanken").get_data(as_text=True)
 check("7,0 l" in liste and "6,0 l" in liste and "1,800 € / l" in liste, "Verbrauch je Tankfüllung und Preis pro Liter")
+check(all(x in liste for x in ("187,00 €", "1.000 km", "0,12 €", "11,70 € pro 100 km")),
+      "Tankbuch: Gesamtkosten, Kilometer und Kosten pro km (ohne die erste Füllung)")
+_s = c.get("/e/kfz_tanken?q=36.000").get_data(as_text=True)
+check("54,00 €" in _s and "1 Tankvorgang" in _s and "ab dem zweiten Tankvorgang" in _s, "… ein einzelner Tankvorgang: noch keine Kilometer")
+check("Gesamtkilometer" not in c.get("/e/kfz_tanken?q=gibtsnicht").get_data(as_text=True)
+      and "Gesamtkilometer" not in c.get("/e/fahrzeuge").get_data(as_text=True), "… nur im Tankbuch und nur mit Einträgen")
+_za = [dict(fahrzeug_id=f, km_stand=k, betrag=b) for f, k, b in ((1, 100, 50), (1, 600, 40), (1, 1100, 60), (2, 9000, 30), (2, 9500, 50))]
+_e = portal.kfz.tank_summen(_za, _za)
+check((_e["kosten"], _e["km"], round(_e["je_km"], 3)) == (230, 1500, 0.1), "… mehrere Fahrzeuge getrennt gerechnet")
+check(portal.kfz.tank_summen([_za[0], _za[2]], _za)["je_km"] == 0.1, "… gefilterte Zwischenfüllung zählt bei den Kosten pro km mit")
 check("6,5 l" in c.get("/kfz").get_data(as_text=True), "Ø Verbrauch in der Übersicht")
 check(db().execute("SELECT km_stand FROM fahrzeuge WHERE id=?", (f1,)).fetchone()[0] == 36000,
       "Höherer km-Stand aus dem Tankbuch ins Fahrzeug übernommen")

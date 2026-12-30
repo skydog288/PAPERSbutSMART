@@ -407,6 +407,39 @@ def computed(entity, row, col, ctx):
     return None
 
 
+def tank_summen(rows, alle):
+    """Kosten und Kilometer der angezeigten Tankvorgänge (rows). alle: sämtliche sichtbaren Tankvorgänge.
+    Kosten pro km: Die erste Füllung zählt nicht mit – sie wurde für Kilometer davor gebraucht bzw. steckt im Startstand."""
+    kosten, km, kosten_strecke = sum(_f(r.get("betrag")) for r in rows), 0, 0.0
+    autos = {r.get("fahrzeug_id") for r in rows}
+    for fid in autos:
+        staende = [k for k in (P.to_int(r.get("km_stand"), 0) for r in rows if r.get("fahrzeug_id") == fid) if k]
+        if not staende or max(staende) == min(staende):
+            continue
+        von, bis = min(staende), max(staende)
+        km += bis - von
+        # alle Füllungen der Strecke, auch wenn der Filter dazwischen welche ausblendet
+        kosten_strecke += sum(_f(r.get("betrag")) for r in alle if r.get("fahrzeug_id") == fid
+                              and von < P.to_int(r.get("km_stand"), 0) <= bis)
+    return dict(kosten=kosten, km=km, je_km=kosten_strecke / km if km and kosten_strecke else None, autos=len(autos))
+
+
+def list_kacheln(entity, rows, ctx):
+    """Summen über der Liste: beim Tankbuch Gesamtkosten, Kilometer und Kosten pro km."""
+    if entity != "kfz_tanken" or not rows:
+        return None
+    s = tank_summen(rows, ctx[0].get("kfz_tanken", []))
+    zusammen = f"{s['autos']} Fahrzeuge zusammen" if s["autos"] > 1 else ""
+    n = len(rows)
+    return [dict(wert=P.fmt_money(s["kosten"]), titel="Gesamtkosten",
+                 hinweis=f"{n} Tankvorg{'ang' if n == 1 else 'änge'}" + (f", {zusammen}" if zusammen else "")),
+            dict(wert=P.fmt_km(s["km"]) if s["km"] else "–", titel="Gesamtkilometer",
+                 hinweis="vom ersten bis zum letzten Tanken" if s["km"] else "ab dem zweiten Tankvorgang"),
+            dict(wert=P.fmt_money(s["je_km"]) if s["je_km"] else "–", titel="Kosten pro km",
+                 hinweis=f"{P.fmt_money(s['je_km'] * 100)} pro 100 km, ohne die erste Füllung" if s["je_km"]
+                 else "ab dem zweiten Tankvorgang")]
+
+
 def row_class(entity, row):
     if entity == "fahrzeuge":
         if row.get("status") != "aktiv":
