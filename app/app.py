@@ -31,7 +31,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "1.15.0"
+APP_VERSION = "1.16.0"
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "haushalt.db")
 WARN_DAYS = int(os.environ.get("WARN_DAYS", "60"))  # Vorwarnzeit für Übersicht und Fristenkalender
@@ -390,6 +390,7 @@ import altersvorsorge  # noqa: E402
 import haushaltsbuch  # noqa: E402
 import mail_modul  # noqa: E402
 import vertrag_extras  # noqa: E402
+import eingang  # noqa: E402
 import wartung  # noqa: E402
 
 ERWEITERUNGEN = [immobilien, kfz, rechnungen, altersvorsorge, haushaltsbuch]
@@ -2151,6 +2152,13 @@ def entity_edit(entity, rid=None):
         need(entity, 2, row)
     else:
         need(entity, 2)
+    beleg = to_int(request.values.get("beleg"), 0) if entity == "rechnungen" and not rid else 0
+    if beleg:
+        try:
+            meta, vorschlag = eingang.rechnung(beleg)
+        except PaperlessError as e:
+            flash(str(e), "error")
+            return redirect(url_for("pl_eingang"))
     vorher = row or {}
     stand = _stand(vorher) if rid else ""
     request_stand = request.form.get("stand") or stand  # nach einem Eingabefehler gilt weiter der Stand vom Öffnen
@@ -2210,11 +2218,20 @@ def entity_edit(entity, rid=None):
                 flash(f"{ent['singular']} gespeichert." + (" Er ist jetzt nur noch für dich sichtbar."
                                                             if "owner_id" in cols else ""), "ok")
             else:
+                if beleg:
+                    db.execute("BEGIN IMMEDIATE")
+                    if not eingang.frei(beleg):
+                        db.rollback()
+                        abort(409)
                 cur = db.execute(f"INSERT INTO {entity} ({', '.join(cols)}, owner_id, created, updated) VALUES "
                                  f"({', '.join('?' * len(cols))}, ?, ?, ?)",
                                  [vals[c] for c in cols] + [session.get("uid"), now, now])
-                db.commit()
                 rid = cur.lastrowid
+                if beleg:
+                    db.execute("INSERT INTO belege (entity,entity_id,paperless_id,titel,datum,korrespondent,created,username)"
+                               " VALUES (?,?,?,?,?,?,?,?)", (entity, rid, beleg, meta["titel"], meta["datum"],
+                                                            meta["korrespondent"], now, session.get("user")))
+                db.commit()
                 audit("Angelegt", entity, rid, display_name(entity, {**vals, "id": rid}))
                 flash(f"{ent['singular']} angelegt.", "ok")
             after_save(entity, rid, vals)
@@ -2231,6 +2248,8 @@ def entity_edit(entity, rid=None):
         for f in ent["fields"]:  # Vorbelegung per URL, z. B. ?vertrag_id=3
             if request.args.get(f["name"]):
                 row[f["name"]] = to_int(request.args[f["name"]], None) if f["type"] == "ref" else request.args[f["name"]]
+    if beleg and request.method == "GET":
+        row.update(vorschlag)
     ctx = build_context()
     refs = {f["name"]: [(i, n) for i, n in ref_options(f["ref"], ctx)
                         if (row_level(f["ref"], ctx[2][f["ref"]][i]) >= 1
@@ -2249,7 +2268,7 @@ def entity_edit(entity, rid=None):
             if (ctx[2][f["ref"]].get(row.get(f["name"])) or {}).get("sichtbarkeit") == PRIVAT:
                 row["sichtbarkeit"] = PRIVAT
     return render_template("form.html", entity=entity, ent=ent, row=row, rid=rid, refs=refs, stand=request_stand,
-                           suggest=suggestions(entity))
+                           suggest=suggestions(entity), beleg=beleg)
 
 
 def after_save(entity, rid, vals):
@@ -2681,6 +2700,8 @@ def paperless_settings():
         elif aktion == "test":
             try:
                 d = paperless_request("/api/documents/", {"page_size": 1, "fields": "id"}, timeout=10)
+                if not isinstance(d, dict) or "count" not in d or not isinstance(d.get("results"), list):
+                    raise PaperlessError("Die Antwort enthält keine Dokumentenliste. Bitte die Adresse prüfen.")
                 flash(f"Verbindung klappt: Paperless enthält {d.get('count', 0)} Dokumente.", "ok")
                 audit("Paperless-Verbindung getestet", detail="ok")
             except PaperlessError as e:
@@ -2694,13 +2715,20 @@ def paperless_settings():
                            url=PAPERLESS_URL, public=PAPERLESS_PUBLIC_URL)
 
 
-def paperless_request(path, params=None, raw=False, timeout=15):
+class PaperlessFehlt(PaperlessError):
+    pass
+
+
+def paperless_request(path, params=None, raw=False, timeout=15, upload=None):
     if not (PAPERLESS_URL and PAPERLESS_TOKEN):
         raise PaperlessError("Paperless ist nicht eingerichtet – Adresse und API-Token unter „Paperless“ in den "
                              "Admin-Einstellungen eintragen.")
     url = PAPERLESS_URL + path + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={"Authorization": f"Token {PAPERLESS_TOKEN}",
                                                "Accept": "application/json" if not raw else "*/*"})
+    if upload:
+        req.data, typ = upload
+        req.add_header("Content-Type", typ)
     ctx = None
     if url.startswith("https") and not PAPERLESS_VERIFY_SSL:
         ctx = ssl.create_default_context()
@@ -2712,14 +2740,32 @@ def paperless_request(path, params=None, raw=False, timeout=15):
         if e.code in (401, 403):
             raise PaperlessError("Paperless lehnt den Zugriff ab – API-Token oder Berechtigungen prüfen.")
         if e.code == 404:
-            raise PaperlessError("Dokument in Paperless nicht gefunden.")
+            if path.startswith("/api/documents/") and path != "/api/documents/" and not upload:
+                raise PaperlessFehlt("Dokument in Paperless nicht gefunden.")
+            raise PaperlessError("Paperless-Adresse und API-Pfad prüfen.")
+        if e.code == 413:
+            raise PaperlessError("Datei zu groß für Paperless oder den Reverse-Proxy.")
         raise PaperlessError(f"Paperless meldet Fehler {e.code}.")
     except (urllib.error.URLError, OSError) as e:
         raise PaperlessError(f"Paperless nicht erreichbar ({getattr(e, 'reason', e)}).")
     if raw:
         return resp
     with resp:
-        return json.load(resp)
+        try:
+            data = json.load(resp)
+            if path == "/api/tasks/":
+                if not isinstance(data, list) and not (isinstance(data, dict) and isinstance(data.get("results"), list)):
+                    raise ValueError()
+            elif not upload:
+                if not isinstance(data, dict):
+                    raise ValueError()
+                if path in ("/api/documents/", "/api/correspondents/") and not isinstance(data.get("results"), list):
+                    raise ValueError()
+                if path.startswith("/api/documents/") and path != "/api/documents/" and str(data.get("id")) != path.split("/")[3]:
+                    raise ValueError()
+            return data
+        except ValueError:
+            raise PaperlessError("Ungültige Antwort. Bitte die Paperless-Adresse und die Weiterleitung prüfen.")
 
 
 def paperless_correspondents():
@@ -2847,6 +2893,11 @@ def beleg_add(entity, rid):
         except PaperlessError as e:
             flash(str(e), "error")
             return redirect(url_for("entity_detail", entity=entity, rid=rid))
+    return beleg_speichern(entity, rid, doc_id, meta)
+
+
+def beleg_speichern(entity, rid, doc_id, meta):
+    db = get_db()
     try:
         db.execute("INSERT INTO belege (entity, entity_id, paperless_id, titel, datum, korrespondent, created, username)"
                    " VALUES (?,?,?,?,?,?,?,?)", (entity, rid, doc_id, meta["titel"], meta["datum"],
@@ -2882,6 +2933,14 @@ def paperless_thumb(doc_id):
     _check_linked(doc_id)
     try:
         resp = paperless_request(f"/api/documents/{doc_id}/thumb/", raw=True)
+    except PaperlessFehlt:
+        try:
+            paperless_request(f"/api/documents/{doc_id}/", {"fields": "id"})
+        except PaperlessFehlt:
+            return app.send_static_file("beleg-fehlt.svg")
+        except PaperlessError:
+            pass
+        return app.send_static_file("doc.svg")
     except PaperlessError:
         return app.send_static_file("doc.svg")
     with resp:
@@ -3639,6 +3698,32 @@ def account():
                            require_2fa=REQUIRE_2FA, **mail_modul.konto_kontext(row))
 
 
+@app.route("/admin/system")
+@login_required("admin")
+def system_info():
+    import shutil
+
+    def platz(pfad):
+        try:
+            d = shutil.disk_usage(pfad)
+            return f"{d.free / 2**30:.2f} von {d.total / 2**30:.2f} GiB frei"
+        except OSError:
+            return "Speicherplatz nicht abrufbar"
+
+    try:
+        groesse = os.path.getsize(DB_PATH)
+        try:
+            groesse += os.path.getsize(DB_PATH + "-wal")
+        except FileNotFoundError:
+            pass
+        db_size = f"{groesse / 2**20:.2f} MiB"
+    except OSError:
+        db_size = "nicht abrufbar"
+    return render_template("system.html", version=APP_VERSION, db_size=db_size, space=platz(DATA_DIR),
+                           cfg=wartung.einstellungen(get_db()), anzahl=len(wartung.liste()),
+                           ziel=platz(wartung.ordner()[0]))
+
+
 @app.route("/protokoll")
 @login_required("admin")
 def audit_log():
@@ -3745,6 +3830,7 @@ wartung.vor_update(sys.modules[__name__])  # vor jeder Änderung an der Datenban
 mail_modul.register(sys.modules[__name__])
 vertrag_extras.register(sys.modules[__name__])
 wartung.register(sys.modules[__name__])
+eingang.register(sys.modules[__name__])
 for _m, _fn in _hook("register"):
     _fn(sys.modules[__name__])
 init_db()

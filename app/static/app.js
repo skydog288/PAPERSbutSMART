@@ -246,3 +246,45 @@ document.querySelectorAll(".js-verlauf").forEach(function (box) {
     if (e.key === "Escape") weg();
   });
 });
+
+// Paperless verarbeitet Uploads im Hintergrund. Nur mit offener Detailseite nachfragen.
+document.querySelectorAll("form[data-papier]").forEach(function (form) {
+  let versuche = 0;
+  async function pruefen() {
+    const daten = new FormData(form);
+    daten.set("aktion", "status");
+    try {
+      const antwort = await fetch(form.action, {method: "POST", body: daten});
+      if (antwort.status === 202 && ++versuche < 30) {
+        setTimeout(pruefen, 3000);
+        return;
+      }
+      if (antwort.status === 204 || antwort.redirected) {
+        location.reload();
+        return;
+      }
+      if (antwort.status === 409) {
+        form.querySelector("span").textContent = await antwort.text();
+        return;
+      }
+    } catch (e) { /* Eine manuelle Wiederholung bleibt möglich. */ }
+    form.querySelector("span").textContent = "Noch keine Bestätigung. Zum erneuten Prüfen Seite neu laden.";
+  }
+  setTimeout(pruefen, 1500);
+});
+
+document.querySelectorAll("button[data-foto]").forEach(function (button) {
+  const feld = button.form.querySelector('input[type="file"]');
+  if (!("capture" in feld)) return;
+  button.hidden = false;
+  button.addEventListener("click", function () {
+    const kamera = document.createElement("input");
+    kamera.type = "file";
+    kamera.accept = "image/jpeg,image/png";
+    kamera.capture = "environment";
+    kamera.onchange = function () {
+      if (kamera.files.length) feld.files = kamera.files;
+    };
+    kamera.click();
+  });
+});

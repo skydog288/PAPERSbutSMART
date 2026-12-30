@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Dokumenteneingang{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Dokumenteneingang</h1><a class="btn" href="{{ url_for('paperless_settings') }}">Paperless</a></div>
+<p>Hier siehst du die noch freien Dokumente aus jeweils 20 Paperless-Einträgen, neueste zuerst. Prüfe den Vorschlag vor der Zuordnung.</p>
+{% for d in docs %}
+<section class="card">
+  <h2>{{ d.titel }}</h2><p>#{{ d.id }} · {{ d.datum|date }} · {{ d.korrespondent }}</p>
+  {% if PAPERLESS_PUBLIC_URL %}<a class="btn" href="{{ PAPERLESS_PUBLIC_URL }}/documents/{{ d.id }}/details" target="_blank" rel="noopener">In Paperless öffnen</a>{% endif %}
+  {% if perm('rechnungen', 2) %}<a class="btn" href="{{ url_for('entity_edit', entity='rechnungen', beleg=d.id) }}">Rechnung vorbereiten</a>{% endif %}
+  {% for v, grund in d.treffer %}
+  <form method="post" class="filterbar" action="{{ url_for('beleg_add',entity='vertraege',rid=v.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="paperless_id" value="{{ d.id }}">
+    <span>{{ grund }} passt zu {{ v.bezeichnung }} · {{ v.anbieter }} ({{ v.sichtbarkeit }})</span>
+    <button class="btn">Mit Vertrag verknüpfen</button>
+  </form>
+  {% endfor %}
+</section>
+{% else %}<p>Auf dieser Seite sind keine freien Dokumente.</p>{% endfor %}
+<div class="actions">
+{% if seite > 1 %}<a class="btn" href="?seite={{ seite - 1 }}">Neuere</a>{% endif %}
+{% if weiter %}<a class="btn" href="?seite={{ seite + 1 }}">Ältere</a>{% endif %}
+</div>
+{% endblock %}

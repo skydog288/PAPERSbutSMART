@@ -4,6 +4,7 @@
 <div class="pagehead"><h1>{{ '📎' | symbol }} Paperless</h1>
   {% if aktiv %}<span class="badge ok">eingerichtet</span>{% else %}<span class="badge">nicht eingerichtet</span>{% endif %}</div>
 
+{% if aktiv %}<p><a class="btn primary" href="{{ url_for('pl_eingang') }}">Dokumenteneingang öffnen</a></p>{% endif %}
 {% if env_aktiv %}
 <div class="flash info">Zurzeit gelten die Werte aus der Datei <code>.env</code> ({{ env.url }}). Was du hier speicherst, hat Vorrang. Danach können die Paperless-Zeilen in der <code>.env</code> entfallen.</div>
 {% endif %}

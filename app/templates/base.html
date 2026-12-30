@@ -65,7 +65,7 @@
       {% endif %}
       <div class="nav-sep"></div>
       {% if is_admin %}
-      {% set adm = request.endpoint in ('users', 'user_edit', 'modules', 'audit_log', 'mail_settings', 'paperless_settings', 'backup') %}
+      {% set adm = request.endpoint in ('users', 'user_edit', 'modules', 'audit_log', 'mail_settings', 'paperless_settings', 'backup', 'system_info', 'pl_eingang') %}
       <details class="nav-mod" data-mod="verwaltung" {{ 'open' if adm }}>
         <summary><span class="nav-ico">{{ '🔧' | symbol }}</span> Verwaltung</summary>
         <div class="nav-links">
@@ -74,6 +74,7 @@
           <a href="{{ url_for('audit_log') }}" class="{{ 'active' if request.endpoint == 'audit_log' }}">{{ '📜' | symbol }} Protokoll</a>
           <a href="{{ url_for('mail_settings') }}" class="{{ 'active' if request.endpoint == 'mail_settings' }}">{{ '📧' | symbol }} E-Mail-Versand</a>
           <a href="{{ url_for('paperless_settings') }}" class="{{ 'active' if request.endpoint == 'paperless_settings' }}">{{ '📎' | symbol }} Paperless</a>
+          <a href="{{ url_for('system_info') }}" class="{{ 'active' if request.endpoint == 'system_info' }}">{{ '⚙' | symbol }} Systeminformationen</a>
           <a href="{{ url_for('backup') }}" class="{{ 'active' if request.endpoint == 'backup' }}">{{ '💾' | symbol }} Backup</a>
         </div>
       </details>

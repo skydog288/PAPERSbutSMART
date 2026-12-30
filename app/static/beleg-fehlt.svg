@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 96">
+  <rect width="72" height="96" fill="#fff1df"/>
+  <g fill="#812d09" text-anchor="middle" font-family="sans-serif" font-size="12">
+    <text x="36" y="33" font-size="30">!</text>
+    <text x="36" y="50">Beleg</text>
+    <text x="36" y="66">nicht</text>
+    <text x="36" y="82">gefunden</text>
+  </g>
+</svg>

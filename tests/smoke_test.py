@@ -1700,6 +1700,84 @@ check("Zuletzt geprüft am" in _s and portal.fmt_date(portal.add_months(portal.T
       and _nf not in seite(c, "/kalender?tage=300") and _nf not in _s, "Bestätigt: nächste Erinnerung in einem Jahr")
 check('data-label="Schaden-Hotline"' in seite(c, "/versicherungen"), "Versicherungen am Handy als Karten")
 
+print("1.16 – System und Paperless")
+check("MiB" in seite(c, "/admin/system") and portal.APP_VERSION in seite(c, "/admin/system")
+      and _l.get("/admin/system").status_code == 403, "Systeminformationen nur für Admins")
+check(_l.get("/admin/paperless/eingang").status_code == 403, "Dokumenteneingang nur für Admins")
+_rid = nr(post(c, T, "/e/vertraege/neu", vertrag(bezeichnung="Hausrat", vertragsnummer="POL-4711")))
+_pfad = f"/e/vertraege/{_rid}"
+_auftrag = "aaaaaaaa-aaaa-4444-aaaa-aaaaaaaaaaaa"
+_gesendet = []
+
+
+class PapierTest(_FakePaperless):
+    def antwort(self, daten, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(daten).encode())
+
+    def do_POST(self):
+        _gesendet.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
+        self.antwort(_auftrag)
+
+    def do_GET(self):
+        doc = dict(id=60001, title="Jahresrechnung", created="2026-03-01", correspondent=7,
+                   content="POL-4711 Rechnungsdatum: 03.02.2026 Gesamtbetrag 1.234,56 EUR")
+        if self.path.startswith("/api/tasks/"):
+            self.antwort(dict(results=[dict(task_id=_auftrag, status="SUCCESS", related_document_ids=[60002])]))
+        elif self.path.startswith("/api/correspondents/"):
+            self.antwort(dict(results=[dict(id=7, name="Beispielverein")]))
+        elif self.path.startswith("/api/documents/60002/"):
+            if "fields=" in self.path or "thumb/" in self.path:
+                self.antwort({}, 404)
+            else:
+                self.antwort(dict(doc, id=60002, title="Aus dem Upload"))
+        elif self.path.startswith("/api/documents/60001/"):
+            self.antwort(doc)
+        else:
+            self.antwort(dict(results=[doc, dict(doc, id=60002, title="Aus dem Upload")]))
+
+
+with http.server.HTTPServer(("127.0.0.1", 0), PapierTest) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    post(c, T, "/admin/paperless", dict(aktion="speichern", paperless_url=f"http://127.0.0.1:{server.server_port}",
+                                        paperless_token="test"))
+    _ein = "/admin/paperless/eingang"
+    check("Vertragsnummer passt zu Hausrat" in seite(c, _ein), "Policennummer im Text erkannt")
+    _neu = "/e/rechnungen/neu?beleg=60001"
+    _formular = seite(c, _neu)
+    check(all(w in _formular for w in ("Beispielverein", "1234,56", "2026-02-03", "Jahresrechnung")),
+          "Rechnungsdaten zum Prüfen vorbelegt")
+    _rechnung = nr(post(c, T, _neu, dict(bezeichnung="Geprüft", datum="2026-02-03", betrag="100", sichtbarkeit=portal.PRIVAT)))
+    check(db().execute("SELECT 1 FROM belege WHERE entity='rechnungen' AND entity_id=? AND paperless_id=60001",
+                       (_rechnung,)).fetchone() and c.get(_neu).status_code == 403,
+          "Rechnung mit Beleg gespeichert, keine erneute Übernahme")
+    _u = _pfad + "/papier"
+    check(post(_l, _TL, _u, dict(aktion="senden")).status_code == 403, "Keine Uploads ohne Schreibrecht")
+    post(c, T, _u, dict(aktion="senden", datei=(io.BytesIO(b"kein Bild"), "Beleg.jpg")))
+    check(not _gesendet, "Ungültige Datei nicht gesendet")
+    post(c, T, _u, dict(aktion="senden", datei=(io.BytesIO(b"%PDF-1.4\n%%EOF"), "Beleg.pdf")))
+    check(_gesendet and _gesendet[0][0] == "/api/documents/post_document/" and b'name="document"' in _gesendet[0][1]
+          and "data-papier" in seite(c, _pfad), "Beleg gesendet, Hintergrundauftrag gestartet")
+    check(post(c, T, _u, dict(aktion="status")).status_code == 204 and "Aus dem Upload" in seite(c, _pfad)
+          and "Aus dem Upload" not in seite(c, _ein), "Auftrag abgeschlossen und Beleg verknüpft")
+    post(c, T, _u, dict(aktion="pruefen", nr="60002"))
+    check("findet den Beleg nicht" in seite(c, _pfad), "Hinweis bei fehlendem Dokument")
+    check(b"gefunden" in c.get("/paperless/60002/vorschau").data, "Warnung statt fehlendem Vorschaubild")
+    _real = portal.paperless_request
+    try:
+        for _status, _ziel in (("STARTED", None), ("SUCCESS", 99), ("FAILURE", "Fehler")):
+            portal.paperless_request = lambda *_a, **_kw: [dict(task_id=_auftrag, status=_status, related_document="99")]
+            try:
+                _result = portal.eingang.ergebnis(_auftrag)
+            except portal.PaperlessError:
+                _result = "Fehler"
+            check(_result == _ziel, "Paperless-Auftrag mit Status " + _status)
+    finally:
+        portal.paperless_request = _real
+    server.shutdown()
+
 print()
 if FEHLER:
     print(f"{len(FEHLER)} Prüfung(en) fehlgeschlagen:\n - " + "\n - ".join(FEHLER))
